@@ -139,10 +139,18 @@ const podiumFooter = document.getElementById('podium-footer');
 const podiumActions = document.getElementById('podium-actions');
 
 const touchControls = document.getElementById('touch-controls');
+const standardTouchControls = document.getElementById('standard-touch-controls');
+const kartTouchControls = document.getElementById('kart-touch-controls');
 const touchBtnAction = document.getElementById('touch-btn-action');
 const touchBtnBoost = document.getElementById('touch-btn-boost');
 const joystickZone = document.getElementById('joystick-zone');
 const joystickKnob = document.getElementById('joystick-knob');
+const kartBtnLeft = document.getElementById('kart-btn-left');
+const kartBtnRight = document.getElementById('kart-btn-right');
+const kartBtnGas = document.getElementById('kart-btn-gas');
+const kartBtnBrake = document.getElementById('kart-btn-brake');
+const kartBtnDrift = document.getElementById('kart-btn-drift');
+const kartBtnItem = document.getElementById('kart-btn-item');
 
 // --- CLIENT STATE ---
 let selectedColor = COLORS[Math.floor(Math.random() * COLORS.length)];
@@ -215,10 +223,12 @@ function updateKartItemUI() {
     kartItemSlot.classList.remove('empty');
     kartItemIcon.textContent = local.heldItem.icon;
     kartItemName.textContent = `${local.heldItem.name} (E / TAP)`;
+    if (kartBtnItem) kartBtnItem.textContent = local.heldItem.icon;
   } else {
     kartItemSlot.classList.add('empty');
     kartItemIcon.textContent = '❓';
     kartItemName.textContent = 'GRAB ? BOX';
+    if (kartBtnItem) kartBtnItem.textContent = '❓';
   }
 }
 
@@ -618,6 +628,8 @@ function handleServerMessage(msg) {
     boostLabel.textContent = mg.boostLabel;
     touchBtnAction.textContent = mg.actionLabel;
     touchBtnBoost.textContent = mg.boostLabel;
+    standardTouchControls?.classList.toggle('hidden', currentMode === 'kart');
+    kartTouchControls?.classList.toggle('hidden', currentMode !== 'kart');
     reticle.visible = currentMode === 'dodgeball' && !isTouchDevice;
     tagDangerArrow.visible = false;
     updateRedlightBanner('green');
@@ -1133,6 +1145,14 @@ function handleServerMessage(msg) {
             card.classList.add('voted');
             sfx.coin();
             if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'vote_map', idx }));
+            // Also pre-fill Host Next-Game dropdowns for 1-tap convenience!
+            const nMode = document.getElementById('next-mode-select');
+            const nVar = document.getElementById('next-variant-select');
+            if (nMode && nVar) {
+              nMode.value = opt.minigame;
+              populateNextVariantSelect(opt.minigame);
+              nVar.value = opt.variantId || 'random';
+            }
           });
           podiumVoteGrid.appendChild(card);
         });
@@ -1142,10 +1162,48 @@ function handleServerMessage(msg) {
     }
 
     const isHost = currentRoom && currentRoom.hostId === myId;
-    podiumFooter.classList.toggle('hidden', msg.isFinal);
+    const podiumHostControls = document.getElementById('podium-host-controls');
+    const nextBotSel = document.getElementById('next-bot-select');
+    const nextTeamsSel = document.getElementById('next-teams-select');
+    if (nextBotSel && currentRoom) nextBotSel.value = String(currentRoom.botCount ?? 6);
+    if (nextTeamsSel && currentRoom) nextTeamsSel.value = currentRoom.teamsEnabled ? 'teams' : 'ffa';
+    podiumHostControls?.classList.toggle('hidden', !isHost);
+    podiumFooter.classList.toggle('hidden', isHost || msg.isFinal);
     podiumActions.classList.toggle('hidden', !msg.isFinal || !isHost);
   }
 }
+
+function populateNextVariantSelect(mode) {
+  const nVar = document.getElementById('next-variant-select');
+  if (!nVar) return;
+  nVar.innerHTML = '<option value="random">🎲 Random Map & Mode</option>';
+  const list = GAME_VARIANTS[mode];
+  if (list && list.length) {
+    for (const v of list) {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = `${v.name} — ${v.subLabel}`;
+      nVar.appendChild(opt);
+    }
+  }
+}
+document.getElementById('next-mode-select')?.addEventListener('change', (e) => {
+  populateNextVariantSelect(e.target.value);
+});
+document.getElementById('btn-next-game')?.addEventListener('click', () => {
+  if (!ws || ws.readyState !== 1) return;
+  const nMode = document.getElementById('next-mode-select')?.value || 'random';
+  const nVar = document.getElementById('next-variant-select')?.value || 'random';
+  const nBots = Number(document.getElementById('next-bot-select')?.value ?? 6);
+  const nTeams = document.getElementById('next-teams-select')?.value === 'teams';
+  ws.send(JSON.stringify({
+    type: 'next_round',
+    mode: nMode,
+    variantId: nVar,
+    botCount: nBots,
+    teamsEnabled: nTeams
+  }));
+});
 
 let lastHudStatusText = '';
 function updateHudStatus() {
@@ -1503,6 +1561,20 @@ touchBtnBoost.addEventListener('touchstart', (e) => {
 }, { passive: false });
 touchBtnBoost.addEventListener('touchend', () => { keys.ShiftLeft = false; });
 touchBtnBoost.addEventListener('touchcancel', () => { keys.ShiftLeft = false; });
+
+function bindKartHold(el, keyCode) {
+  if (!el) return;
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); keys[keyCode] = true; }, { passive: false });
+  el.addEventListener('touchend', (e) => { e.preventDefault(); keys[keyCode] = false; }, { passive: false });
+  el.addEventListener('touchcancel', () => { keys[keyCode] = false; });
+}
+bindKartHold(kartBtnLeft, 'KeyA');
+bindKartHold(kartBtnRight, 'KeyD');
+bindKartHold(kartBtnGas, 'KeyW');
+bindKartHold(kartBtnBrake, 'KeyS');
+bindKartHold(kartBtnDrift, 'ShiftLeft');
+kartBtnItem?.addEventListener('touchstart', (e) => { e.preventDefault(); useKartItem(); }, { passive: false });
+kartBtnItem?.addEventListener('click', useKartItem);
 
 function aimAtNearestIfTouch() {
   if (!isTouchDevice) return;

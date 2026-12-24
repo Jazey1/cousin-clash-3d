@@ -563,25 +563,31 @@ input[type="text"]:focus, select:focus {
 
 .center-banner {
   position: absolute;
-  top: 26%;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
   font-family: 'Fredoka', sans-serif;
-  font-size: 46px;
+  font-size: 17px;
   font-weight: 700;
   text-align: center;
   color: #ffffff;
-  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.7), 0 0 18px rgba(56, 189, 248, 0.65);
-  padding: 10px 28px;
-  border-radius: 20px;
-  background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(4px);
-  animation: popIn 0.2s ease-out;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: 78vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 25;
+  animation: popIn 0.16s ease-out;
 }
 
 @keyframes popIn {
-  from { transform: translateX(-50%) scale(0.7); opacity: 0; }
-  to { transform: translateX(-50%) scale(1); opacity: 1; }
+  from { transform: translateX(-50%) translateY(-6px) scale(0.92); opacity: 0; }
+  to { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
 }
 
 .hud-bottom {
@@ -1465,11 +1471,183 @@ input[type="text"]:focus, select:focus {
   .controls-hint {
     display: none;
   }
+  .center-banner {
+    top: 48px;
+    font-size: 13px;
+    padding: 4px 12px;
+  }
   .redlight-banner {
     top: 50px;
     font-size: 13px;
     padding: 4px 12px;
   }
+  .kart-steer-pad {
+    bottom: 10px;
+    left: 10px;
+    gap: 8px;
+  }
+  .kart-pedal-pad {
+    bottom: 10px;
+    right: 10px;
+    gap: 6px;
+  }
+  .kart-tbtn {
+    width: 54px;
+    height: 46px;
+    font-size: 11px;
+  }
+  .kart-steer {
+    width: 58px;
+    height: 54px;
+    font-size: 20px;
+  }
+  .kart-gas-btn {
+    width: 68px;
+    height: 52px;
+    font-size: 13px;
+  }
 }
+
+/* DEDICATED KART TOUCH CONTROLS */
+.touch-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.kart-steer-pad {
+  position: absolute;
+  bottom: 22px;
+  left: 20px;
+  display: flex;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.kart-pedal-pad {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.kart-pedal-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.kart-tbtn {
+  width: 66px;
+  height: 56px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  font-family: 'Fredoka', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+  transition: transform 0.08s;
+}
+
+.kart-tbtn:active {
+  transform: scale(0.92);
+}
+
+.kart-steer {
+  width: 72px;
+  height: 68px;
+  font-size: 24px;
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.kart-gas-btn {
+  width: 82px;
+  height: 62px;
+  font-size: 15px;
+  background: rgba(34, 197, 94, 0.82);
+  border-color: rgba(134, 239, 172, 0.7);
+}
+
+.kart-brake-btn {
+  background: rgba(239, 68, 68, 0.78);
+  border-color: rgba(252, 165, 165, 0.65);
+}
+
+.kart-drift-btn {
+  background: rgba(168, 85, 247, 0.82);
+  border-color: rgba(216, 180, 254, 0.7);
+}
+
+.kart-item-btn {
+  font-size: 20px;
+  background: rgba(245, 158, 11, 0.85);
+  border-color: rgba(253, 224, 71, 0.85);
+}
+
+@media (max-height: 540px) {
+  .kart-steer-pad {
+    bottom: 10px;
+    left: 10px;
+    gap: 8px;
+  }
+  .kart-pedal-pad {
+    bottom: 10px;
+    right: 10px;
+    gap: 6px;
+  }
+  .kart-tbtn {
+    width: 54px;
+    height: 44px;
+    font-size: 11px;
+    border-radius: 13px;
+  }
+  .kart-steer {
+    width: 58px;
+    height: 54px;
+    font-size: 20px;
+  }
+  .kart-gas-btn {
+    width: 68px;
+    height: 50px;
+    font-size: 13px;
+  }
+  .kart-item-btn {
+    font-size: 18px;
+  }
+}
+
+.podium-host-controls {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.podium-host-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.podium-host-grid select {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  font-family: 'Inter', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 
 

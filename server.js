@@ -553,13 +553,23 @@ function updateBots(room, dt, timeSec) {
           }
         }
       }
-      const len = Math.hypot(tx, tz) || 1;
       const isJugg = room.variant?.subMode === 'juggernaut';
       const spd = bot.isIt ? (isJugg ? 14.8 : 13.4) : 11.8;
       const prevX = bot.x;
       const prevZ = bot.z;
-      bot.x += (tx / len) * spd * dt;
-      bot.z += (tz / len) * spd * dt;
+
+      // Active anti-stuck detour steering around corners & cover walls
+      if ((bot.detourTimer || 0) > 0) {
+        bot.detourTimer -= dt;
+        tx = bot.detourX || 0;
+        tz = bot.detourZ || 0;
+      }
+
+      const len = Math.hypot(tx, tz) || 1;
+      const dirX = tx / len;
+      const dirZ = tz / len;
+      bot.x += dirX * spd * dt;
+      bot.z += dirZ * spd * dt;
 
       // Vertical physics + jump pad launches for bots!
       bot.vy = (bot.vy || 0) - 32 * dt;
@@ -576,15 +586,36 @@ function updateBots(room, dt, timeSec) {
       bot.x = Math.max(-lim, Math.min(lim, bot.x));
       bot.z = Math.max(-lim, Math.min(lim, bot.z));
 
-      // Smart tangential wall slide if blocked
+      // Smart anti-stuck: wall-slide + hop over low cover + flip detour around corners
       const moved = Math.hypot(bot.x - prevX, bot.z - prevZ);
-      if (moved < spd * dt * 0.35) {
-        const side = (idxBot % 2 === 0 ? 1 : -1);
-        bot.x += (-tz / len) * spd * dt * 0.95 * side;
-        bot.z += (tx / len) * spd * dt * 0.95 * side;
+      if (moved < spd * dt * 0.42) {
+        bot.stuckTime = (bot.stuckTime || 0) + dt;
+        const side = bot.steerSide || (idxBot % 2 === 0 ? 1 : -1);
+        bot.x += (-dirZ) * spd * dt * 0.95 * side;
+        bot.z += (dirX) * spd * dt * 0.95 * side;
         resolveServerObstacles(bot, TAG_MAP.obstacles, 0.78);
         bot.x = Math.max(-lim, Math.min(lim, bot.x));
         bot.z = Math.max(-lim, Math.min(lim, bot.z));
+
+        if (bot.stuckTime > 0.22) {
+          bot.steerSide = -side;
+          // Hop to clear low crates/hedges
+          if (bot.y === 0) bot.vy = 14.0;
+          if (bot.stuckTime > 0.85) {
+            // Escape tight corner toward open arena center
+            bot.detourX = -bot.x + (Math.random() - 0.5) * 8;
+            bot.detourZ = -bot.z + (Math.random() - 0.5) * 8;
+            bot.detourTimer = 0.75;
+            bot.stuckTime = 0;
+          } else {
+            // Smooth perpendicular detour around the obstacle
+            bot.detourX = (-dirZ) * side * 12 - dirX * 3;
+            bot.detourZ = (dirX) * side * 12 - dirZ * 3;
+            bot.detourTimer = 0.55;
+          }
+        }
+      } else {
+        bot.stuckTime = Math.max(0, (bot.stuckTime || 0) - dt * 2.5);
       }
 
       const mdx = bot.x - prevX;
@@ -874,32 +905,7 @@ function tickRoom(room, dt) {
   }
 
   if (room.phase === 'intermission') {
-    room.intermissionLeft -= dt;
-    if (room.intermissionLeft <= 0) {
-      room.roundIndex += 1;
-      if (room.roundIndex < room.queue.length) {
-        // Pick winning voted map if any votes were cast!
-        let nextMg = room.queue[room.roundIndex];
-        let nextVar = 'random';
-        if (room.voteOptions && room.voteOptions.length > 0 && room.votes && room.votes.size > 0) {
-          const counts = [0, 0, 0];
-          for (const idx of room.votes.values()) {
-            if (idx >= 0 && idx < counts.length) counts[idx] += 1;
-          }
-          let bestIdx = 0;
-          if (counts[1] > counts[bestIdx]) bestIdx = 1;
-          if (counts[2] > counts[bestIdx]) bestIdx = 2;
-          const winner = room.voteOptions[bestIdx];
-          if (winner) {
-            nextMg = winner.minigame;
-            nextVar = winner.variantId;
-          }
-        }
-        startMinigame(room, nextMg, nextVar);
-      } else {
-        room.phase = 'finished';
-      }
-    }
+    // Wait for Host to pick the next game/settings and click Start Next Game!
     return;
   }
 
@@ -1608,6 +1614,29 @@ wss.on('connection', (ws) => {
       currentRoom.queue = mode === 'party' ? [...PARTY_ORDER] : [mode];
       currentRoom.roundIndex = 0;
       startMinigame(currentRoom, currentRoom.queue[0], msg.variantId || 'random');
+      return;
+    }
+
+    if (msg.type === 'next_round' && currentRoom.hostId === playerId) {
+      const botCount = Math.max(0, Math.min(100, Number(msg.botCount ?? currentRoom.botCount) || 0));
+      currentRoom.botCount = botCount;
+      currentRoom.teamsEnabled = Boolean(msg.teamsEnabled);
+      addBots(currentRoom, botCount);
+
+      let nextMg = msg.mode || 'random';
+      let nextVar = msg.variantId || 'random';
+      if (nextMg === 'random') {
+        const pool = PARTY_ORDER.filter((m) => m !== currentRoom.currentMinigame);
+        nextMg = pool[Math.floor(Math.random() * pool.length)] || PARTY_ORDER[0];
+        nextVar = 'random';
+      }
+      currentRoom.roundIndex = (currentRoom.roundIndex || 0) + 1;
+      if (currentRoom.roundIndex >= currentRoom.queue.length) {
+        currentRoom.queue.push(nextMg);
+      } else {
+        currentRoom.queue[currentRoom.roundIndex] = nextMg;
+      }
+      startMinigame(currentRoom, nextMg, nextVar);
       return;
     }
 

@@ -301,14 +301,35 @@
 
     <!-- Touch Controls (Mobile/Tablet) -->
     <div id="touch-controls" class="touch-controls hidden">
-      <div id="joystick-zone" class="joystick-zone">
-        <div id="joystick-base" class="joystick-base">
-          <div id="joystick-knob" class="joystick-knob"></div>
+      <!-- Standard Joystick + Action/Boost (for non-Kart games) -->
+      <div id="standard-touch-controls" class="touch-layer">
+        <div id="joystick-zone" class="joystick-zone">
+          <div id="joystick-base" class="joystick-base">
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+        </div>
+        <div class="touch-actions">
+          <button id="touch-btn-action" class="touch-btn touch-btn-a">JUMP</button>
+          <button id="touch-btn-boost" class="touch-btn touch-btn-b">BOOST</button>
         </div>
       </div>
-      <div class="touch-actions">
-        <button id="touch-btn-action" class="touch-btn touch-btn-a">JUMP</button>
-        <button id="touch-btn-boost" class="touch-btn touch-btn-b">BOOST</button>
+
+      <!-- Dedicated Kart Racing Controls: Left/Right + Gas/Brake/Drift/Item -->
+      <div id="kart-touch-controls" class="touch-layer hidden">
+        <div class="kart-steer-pad">
+          <button id="kart-btn-left" class="kart-tbtn kart-steer">◀</button>
+          <button id="kart-btn-right" class="kart-tbtn kart-steer">▶</button>
+        </div>
+        <div class="kart-pedal-pad">
+          <div class="kart-pedal-row">
+            <button id="kart-btn-item" class="kart-tbtn kart-item-btn">❓</button>
+            <button id="kart-btn-drift" class="kart-tbtn kart-drift-btn">DRIFT</button>
+          </div>
+          <div class="kart-pedal-row">
+            <button id="kart-btn-brake" class="kart-tbtn kart-brake-btn">BRAKE</button>
+            <button id="kart-btn-gas" class="kart-tbtn kart-gas-btn">GAS</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -324,10 +345,43 @@
         <div class="vote-title">🗳️ VOTE NEXT MAP</div>
         <div id="podium-vote-grid" class="podium-vote-grid"></div>
       </div>
-      <div id="podium-footer" class="podium-footer">Next minigame starting soon...</div>
+      <div id="podium-footer" class="podium-footer">Waiting for host to start the next game...</div>
+      <div id="podium-host-controls" class="podium-host-controls hidden">
+        <div class="podium-host-grid">
+          <select id="next-mode-select">
+            <option value="random">🎲 Random Game</option>
+            <option value="tag">🔥 Arena Tag</option>
+            <option value="kart">🏎️ Hover-Kart GP</option>
+            <option value="parkour">🏃 Sky Parkour</option>
+            <option value="dodgeball">💥 Dodgeball</option>
+            <option value="hexfall">⬡ Hex-Fall</option>
+            <option value="koth">👑 King of the Hill</option>
+            <option value="sumo">🥋 Sumo Bumper</option>
+            <option value="redlight">🚦 Red Light</option>
+          </select>
+          <select id="next-variant-select">
+            <option value="random">🎲 Random Map & Mode</option>
+          </select>
+          <select id="next-bot-select">
+            <option value="0">0 Bots</option>
+            <option value="3">3 Bots</option>
+            <option value="6" selected>6 Bots</option>
+            <option value="12">12 Bots</option>
+            <option value="25">25 Bots</option>
+            <option value="50">50 Bots</option>
+          </select>
+          <select id="next-teams-select">
+            <option value="ffa">🏆 Free-For-All</option>
+            <option value="teams">🔴 Red vs 🔵 Blue</option>
+          </select>
+        </div>
+        <div class="podium-actions">
+          <button id="btn-next-game" class="btn btn-primary btn-lg">Start Next Game!</button>
+          <button id="btn-back-lobby" class="btn btn-outline">Lobby</button>
+        </div>
+      </div>
       <div id="podium-actions" class="podium-actions hidden">
-        <button id="btn-play-again" class="btn btn-primary btn-lg">Play Again</button>
-        <button id="btn-back-lobby" class="btn btn-outline">Back to Lobby</button>
+        <button id="btn-play-again" class="btn btn-primary btn-lg">New Party</button>
       </div>
     </div>
   </div>
