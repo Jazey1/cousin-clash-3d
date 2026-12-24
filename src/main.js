@@ -2974,6 +2974,8 @@ function animate(nowMs) {
 
   if (phase !== 'intermission' && phase !== 'finished') {
     if (myAv) {
+      const prevMx = myAv.root.position.x;
+      const prevMz = myAv.root.position.z;
       myAv.root.position.set(local.x, local.y, local.z);
       myAv.root.rotation.y = local.yaw;
       let myTargetScale = baseScale;
@@ -2984,7 +2986,8 @@ function animate(nowMs) {
       myAv.itRing.rotation.z = nowSec * 3;
       if (myAv.itOuterRing) myAv.itOuterRing.rotation.z = -nowSec * 2.2;
       if (myAv.updateVisual) {
-        const spd = (currentMode === 'kart' || currentMode === 'soccer') ? Math.abs(local.speed) : Math.hypot(local.vx, local.vz);
+        const moveSpd = Math.hypot(local.x - prevMx, local.z - prevMz) / Math.max(dt, 0.001);
+        const spd = (currentMode === 'kart' || currentMode === 'soccer') ? Math.abs(local.speed) : moveSpd;
         myAv.updateVisual(dt, spd, local.grounded, local.driftTier);
       }
       if (myAv.setStatusFX) {

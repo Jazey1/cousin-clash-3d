@@ -466,21 +466,56 @@ export function createAvatar(player) {
   root.add(charGroup);
 
   // Rounder, cuter stylized capsule torso
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.58, 0.58, 10, 18), bodyMat);
-  torso.position.y = 1.04;
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.54, 0.46, 10, 18), bodyMat);
+  torso.position.y = 1.12;
   torso.castShadow = true;
   charGroup.add(torso);
 
-  // Cute stubby feet
-  const footColor = bodyColor.clone().multiplyScalar(0.76);
+  // Articulated goofy cartoon legs (hip pivots + legs + big floppy shoes!)
+  const footColor = bodyColor.clone().multiplyScalar(0.74);
   const footMat = new THREE.MeshStandardMaterial({ color: footColor, roughness: 0.35, metalness: 0.12 });
-  const leftFoot = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), footMat);
-  leftFoot.scale.set(1.0, 0.65, 1.25);
-  leftFoot.position.set(-0.24, 0.17, 0.06);
-  const rightFoot = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), footMat);
-  rightFoot.scale.set(1.0, 0.65, 1.25);
-  rightFoot.position.set(0.24, 0.17, 0.06);
-  charGroup.add(leftFoot, rightFoot);
+  const legGeo = new THREE.CapsuleGeometry(0.12, 0.26, 6, 10);
+  const shoeGeo = new THREE.SphereGeometry(0.21, 10, 8);
+
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.24, 0.56, 0);
+  const leftLegMesh = new THREE.Mesh(legGeo, bodyMat);
+  leftLegMesh.position.y = -0.2;
+  const leftFoot = new THREE.Mesh(shoeGeo, footMat);
+  leftFoot.scale.set(0.95, 0.62, 1.38);
+  leftFoot.position.set(0, -0.4, 0.08);
+  leftLegPivot.add(leftLegMesh, leftFoot);
+
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.24, 0.56, 0);
+  const rightLegMesh = new THREE.Mesh(legGeo, bodyMat);
+  rightLegMesh.position.y = -0.2;
+  const rightFoot = new THREE.Mesh(shoeGeo, footMat);
+  rightFoot.scale.set(0.95, 0.62, 1.38);
+  rightFoot.position.set(0, -0.4, 0.08);
+  rightLegPivot.add(rightLegMesh, rightFoot);
+  charGroup.add(leftLegPivot, rightLegPivot);
+
+  // Articulated floppy cartoon arms (shoulder pivots + noodle arms + round hands!)
+  const armGeo = new THREE.CapsuleGeometry(0.11, 0.34, 6, 10);
+  const handGeo = new THREE.SphereGeometry(0.15, 8, 8);
+
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-0.56, 1.24, 0);
+  const leftArmMesh = new THREE.Mesh(armGeo, bodyMat);
+  leftArmMesh.position.y = -0.22;
+  const leftHand = new THREE.Mesh(handGeo, footMat);
+  leftHand.position.y = -0.45;
+  leftArmPivot.add(leftArmMesh, leftHand);
+
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(0.56, 1.24, 0);
+  const rightArmMesh = new THREE.Mesh(armGeo, bodyMat);
+  rightArmMesh.position.y = -0.22;
+  const rightHand = new THREE.Mesh(handGeo, footMat);
+  rightHand.position.y = -0.45;
+  rightArmPivot.add(rightArmMesh, rightHand);
+  charGroup.add(leftArmPivot, rightArmPivot);
 
   // Glossy eyes with specular highlights + rosy blush cheeks (facing +Z)
   const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.15, metalness: 0.05 });
@@ -930,12 +965,18 @@ export function createAvatar(player) {
       // Emote bubble animation & auto-fade
       emote.update(safeDt);
 
-      // Stylized run bounce / hover bob
-      if (currentMode === 'kart') {
+      // Funny cartoon run, mid-air panic flail, & kart steering wiggle!
+      const isVeh = currentMode === 'kart' || currentMode === 'soccer';
+      if (isVeh) {
         charGroup.position.y = 0.35 + Math.sin(animTime * 6) * 0.03;
-        charGroup.rotation.z = 0;
-        leftFoot.position.z = 0.06;
-        rightFoot.position.z = 0.06;
+        charGroup.rotation.x = 0.06;
+        charGroup.rotation.z = Math.sin(animTime * 8) * 0.04;
+        // Tuck legs inside hover-kart & reach arms forward to grip steering wheel!
+        leftLegPivot.rotation.set(-1.1, 0, 0);
+        rightLegPivot.rotation.set(-1.1, 0, 0);
+        const steerWiggle = Math.sin(animTime * 10) * 0.16;
+        leftArmPivot.rotation.set(-1.25 + steerWiggle, 0, 0.25);
+        rightArmPivot.rotation.set(-1.25 - steerWiggle, 0, -0.25);
 
         // Drift sparks
         const tier = Math.min(Math.max(Math.floor(driftTier || 0), 0), 3);
@@ -954,18 +995,55 @@ export function createAvatar(player) {
           driftSparks.visible = false;
         }
       } else {
-        const clampedSpeed = Math.min(Math.abs(speed || 0), 20);
-        if (isGrounded && clampedSpeed > 0.4) {
-          const stride = animTime * (7 + clampedSpeed * 0.45);
-          charGroup.position.y = Math.abs(Math.sin(stride)) * 0.14;
-          charGroup.rotation.z = Math.sin(stride) * 0.07;
-          leftFoot.position.z = 0.06 + Math.sin(stride) * 0.18;
-          rightFoot.position.z = 0.06 - Math.sin(stride) * 0.18;
+        const clampedSpeed = Math.min(Math.abs(speed || 0), 22);
+        if (!isGrounded) {
+          // Hilarious mid-air panic flail: arms straight up waving + furious bicycle kicks!
+          const panic = animTime * 22;
+          charGroup.position.y += (0 - charGroup.position.y) * Math.min(1, safeDt * 10);
+          charGroup.rotation.x = -0.14 + Math.sin(panic * 0.5) * 0.08;
+          charGroup.rotation.z = Math.sin(panic * 0.7) * 0.14;
+          leftArmPivot.rotation.set(-2.45 + Math.sin(panic) * 0.55, 0, -0.55 - Math.abs(Math.sin(panic)) * 0.45);
+          rightArmPivot.rotation.set(-2.45 - Math.sin(panic) * 0.55, 0, 0.55 + Math.abs(Math.cos(panic)) * 0.45);
+          leftLegPivot.rotation.set(Math.sin(panic * 1.15) * 1.15, 0, -0.22);
+          rightLegPivot.rotation.set(-Math.sin(panic * 1.15) * 1.15, 0, 0.22);
+        } else if (clampedSpeed > 0.35) {
+          // Goofy cartoon noodle-run: wild high-knee kicks + flapping windmill arms + big waddle!
+          const pace = 10.5 + clampedSpeed * 0.62;
+          const stride = animTime * pace;
+          const sinS = Math.sin(stride);
+          const cosS = Math.cos(stride);
+          const intensity = Math.min(1.25, 0.55 + clampedSpeed / 14);
+
+          charGroup.position.y = Math.abs(sinS) * 0.22 * intensity;
+          charGroup.rotation.x = 0.16 * intensity + Math.abs(cosS) * 0.08;
+          charGroup.rotation.z = sinS * 0.2 * intensity;
+
+          // Exaggerated high-knee floppy legs with goofy outward duck-splay!
+          leftLegPivot.rotation.x = sinS * 1.28 * intensity;
+          rightLegPivot.rotation.x = -sinS * 1.28 * intensity;
+          leftLegPivot.rotation.z = -0.18 - Math.max(0, sinS) * 0.28 * intensity;
+          rightLegPivot.rotation.z = 0.18 + Math.max(0, -sinS) * 0.28 * intensity;
+
+          // Flailing noodle arms swinging wildly & flapping out to the sides!
+          leftArmPivot.rotation.x = -sinS * 1.5 * intensity - 0.35;
+          rightArmPivot.rotation.x = sinS * 1.5 * intensity - 0.35;
+          leftArmPivot.rotation.z = -0.58 - Math.abs(cosS) * 0.72 * intensity;
+          rightArmPivot.rotation.z = 0.58 + Math.abs(cosS) * 0.72 * intensity;
         } else {
-          charGroup.position.y += (0 - charGroup.position.y) * Math.min(1, safeDt * 12);
-          charGroup.rotation.z += (0 - charGroup.rotation.z) * Math.min(1, safeDt * 12);
-          leftFoot.position.z = 0.06;
-          rightFoot.position.z = 0.06;
+          // Playful idle breathing bob & gentle arm sway
+          const idleS = Math.sin(animTime * 3.2);
+          const damp = Math.min(1, safeDt * 12);
+          charGroup.position.y += (Math.abs(idleS) * 0.04 - charGroup.position.y) * damp;
+          charGroup.rotation.x += (0 - charGroup.rotation.x) * damp;
+          charGroup.rotation.z += (idleS * 0.03 - charGroup.rotation.z) * damp;
+          leftLegPivot.rotation.x += (0 - leftLegPivot.rotation.x) * damp;
+          rightLegPivot.rotation.x += (0 - rightLegPivot.rotation.x) * damp;
+          leftLegPivot.rotation.z += (-0.06 - leftLegPivot.rotation.z) * damp;
+          rightLegPivot.rotation.z += (0.06 - rightLegPivot.rotation.z) * damp;
+          leftArmPivot.rotation.x += (idleS * 0.12 - leftArmPivot.rotation.x) * damp;
+          rightArmPivot.rotation.x += (-idleS * 0.12 - rightArmPivot.rotation.x) * damp;
+          leftArmPivot.rotation.z += (-0.22 - leftArmPivot.rotation.z) * damp;
+          rightArmPivot.rotation.z += (0.22 - rightArmPivot.rotation.z) * damp;
         }
       }
 
