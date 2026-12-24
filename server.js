@@ -1037,31 +1037,37 @@ function updateBots(room, dt, timeSec) {
       const dx = target.x - bot.x;
       const dz = target.z - bot.z;
       const dist = Math.hypot(dx, dz) || 1;
-      const spd = 8.4 + (idxBot % 4) * 0.45;
-      bot.x += (dx / dist) * spd * dt;
-      bot.z += (dz / dist) * spd * dt;
-      bot.y += (target.y - bot.y) * Math.min(1, dt * 4.5);
-      bot.yaw = Math.atan2(dx, dz);
-      if (dist < 1.8 && Math.abs(bot.y - target.y) < 1.2) {
+      const spd = (8.4 + (idxBot % 4) * 0.45) * (bot.aiSpeedVar || 1);
+      smoothMoveBot(bot, dx, dz, spd, dt, 6.5);
+      const jumpArc = dist > 2.2 ? Math.abs(Math.sin(timeSec * 6.5 + idxBot)) * 1.9 : 0;
+      const desiredY = target.y + jumpArc;
+      bot.y += (desiredY - bot.y) * Math.min(1, dt * 6.5);
+      if (dist < 1.8 && Math.abs(bot.y - target.y) < 1.6) {
         if (targetIdx < plats.length - 1) bot.botTargetIdx = targetIdx + 1;
       }
     } else if (mode === 'bossfight') {
       const boss = room.boss;
-      const orbitA = idxBot * 1.4 + timeSec * 0.55;
-      const desiredX = boss.x + Math.cos(orbitA) * 16;
-      const desiredZ = boss.z + Math.sin(orbitA) * 16;
-      const dx = desiredX - bot.x;
-      const dz = desiredZ - bot.z;
-      const len = Math.hypot(dx, dz) || 1;
-      bot.x += (dx / len) * 10.5 * dt;
-      bot.z += (dz / len) * 10.5 * dt;
+      const orbitA = idxBot * 1.4 + timeSec * (0.45 + (idxBot % 3) * 0.14);
+      const orbitR = 14 + (idxBot % 4) * 2.2;
+      const desiredX = boss.x + Math.cos(orbitA) * orbitR;
+      const desiredZ = boss.z + Math.sin(orbitA) * orbitR;
+      smoothMoveBot(bot, desiredX - bot.x, desiredZ - bot.z, 10.5 * (bot.aiSpeedVar || 1), dt, 6.5);
+      resolveServerObstacles(bot, BOSS_MAP.obstacles, 0.78);
       const dC = Math.hypot(bot.x, bot.z);
       if (dC > BOSS_MAP.radius - 1.5) {
         bot.x = (bot.x / dC) * (BOSS_MAP.radius - 1.5);
         bot.z = (bot.z / dC) * (BOSS_MAP.radius - 1.5);
       }
       bot.yaw = Math.atan2(boss.x - bot.x, boss.z - bot.z);
-      bot.y = 0;
+      // Hop over Boss Shockwave rings!
+      const dBoss = Math.hypot(bot.x - boss.x, bot.z - boss.z);
+      if (boss.phase === 'shock' && Math.abs(dBoss - (boss.shockRadius || 0)) < 3.2 && bot.y <= 0.05) {
+        bot.vy = 13.5;
+      }
+      bot.vy = (bot.vy || 0) - 32 * dt;
+      bot.y = Math.max(0, (bot.y || 0) + bot.vy * dt);
+      if (bot.y === 0) bot.vy = 0;
+
       bot.botShootCd = (bot.botShootCd || 1.2) - dt;
       if (bot.botShootCd <= 0 && (!manyBots || idxBot < 10)) {
         bot.botShootCd = 1.1 + Math.random() * 0.9;
@@ -1783,6 +1789,11 @@ function tickRoom(room, dt) {
         if (dist > 4) {
           boss.x += (dx / dist) * 5.2 * bSpd * dt;
           boss.z += (dz / dist) * 5.2 * bSpd * dt;
+          const bDist = Math.hypot(boss.x, boss.z);
+          if (bDist > BOSS_MAP.radius - 4.5) {
+            boss.x = (boss.x / bDist) * (BOSS_MAP.radius - 4.5);
+            boss.z = (boss.z / bDist) * (BOSS_MAP.radius - 4.5);
+          }
         }
         boss.yaw = Math.atan2(dx, dz);
       }

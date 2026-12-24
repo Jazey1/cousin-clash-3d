@@ -82,8 +82,17 @@ export class Minimap {
     if (mode === 'redlight') {
       return { cx: 0, cz: 0, scale: (RADAR_R * 0.82) / 48 };
     }
-    if (mode === 'dodgeball') {
+    if (mode === 'dodgeball' || mode === 'bossfight') {
       return { cx: 0, cz: 0, scale: (RADAR_R * 0.84) / 28 };
+    }
+    if (mode === 'ctf') {
+      return { cx: 0, cz: 0, scale: (RADAR_R * 0.84) / 32 };
+    }
+    if (mode === 'soccer') {
+      return { cx: 0, cz: 0, scale: (RADAR_R * 0.84) / 36 };
+    }
+    if (mode === 'lavatower') {
+      return { cx: 0, cz: 0, scale: (RADAR_R * 0.84) / 16 };
     }
     // tag, koth, or default arena (halfSize ~ 28)
     return { cx: 0, cz: 0, scale: (RADAR_R * 0.82) / 31 };

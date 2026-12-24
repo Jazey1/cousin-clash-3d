@@ -845,13 +845,14 @@ export function createAvatar(player) {
 
     setMode(mode) {
       currentMode = mode || 'default';
-      kartGroup.visible = currentMode === 'kart';
-      blasterGroup.visible = currentMode === 'dodgeball';
+      const isVeh = currentMode === 'kart' || currentMode === 'soccer';
+      kartGroup.visible = isVeh;
+      blasterGroup.visible = currentMode === 'dodgeball' || currentMode === 'bossfight';
       sumoBeltGroup.visible = currentMode === 'sumo';
-      if (currentMode !== 'kart') {
+      if (!isVeh) {
         driftSparks.visible = false;
       }
-      charGroup.position.y = currentMode === 'kart' ? 0.35 : 0;
+      charGroup.position.y = isVeh ? 0.35 : 0;
     },
 
     setIt(isIt, subMode = 'classic') {

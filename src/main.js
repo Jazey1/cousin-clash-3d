@@ -811,13 +811,15 @@ function handleServerMessage(msg) {
       local.y = 0;
       local.yaw = Math.PI;
     } else if (currentMode === 'ctf') {
-      const isRed = idx % 2 === 0;
+      const meMeta = currentRoom.players.find((p) => p.id === myId);
+      const isRed = meMeta?.team ? meMeta.team === 'red' : (idx % 2 === 0);
       local.x = isRed ? -24 : 24;
       local.z = ((Math.floor(idx / 2) % 5) - 2) * 3.5;
       local.y = 0;
       local.yaw = isRed ? Math.PI / 2 : -Math.PI / 2;
     } else if (currentMode === 'soccer') {
-      const isRed = idx % 2 === 0;
+      const meMeta = currentRoom.players.find((p) => p.id === myId);
+      const isRed = meMeta?.team ? meMeta.team === 'red' : (idx % 2 === 0);
       local.x = isRed ? -22 : 22;
       local.z = ((Math.floor(idx / 2) % 5) - 2) * 4.2;
       local.y = 0.35;
@@ -1155,18 +1157,28 @@ function handleServerMessage(msg) {
     }
 
     const activeProjs = new Set();
+    if (!handleServerMessage._sharedGeos) {
+      handleServerMessage._sharedGeos = {
+        proj: new THREE.SphereGeometry(0.48, 10, 10),
+        projMats: new Map(),
+        bananaGeo: new THREE.ConeGeometry(0.65, 1.0, 6),
+        bananaMat: new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.55 }),
+        shellGeo: new THREE.TorusGeometry(0.6, 0.28, 8, 14),
+        shellMat: new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.95 })
+      };
+    }
+    const sg = handleServerMessage._sharedGeos;
     for (const b of msg.projectiles || []) {
       activeProjs.add(b.id);
       let mesh = projectileMeshes.get(b.id);
       if (!mesh) {
-        mesh = new THREE.Mesh(
-          new THREE.SphereGeometry(0.48, 12, 12),
-          new THREE.MeshStandardMaterial({
-            color: b.color || '#38bdf8',
-            emissive: b.color || '#38bdf8',
-            emissiveIntensity: 0.9
-          })
-        );
+        const colKey = b.color || '#38bdf8';
+        let mat = sg.projMats.get(colKey);
+        if (!mat) {
+          mat = new THREE.MeshStandardMaterial({ color: colKey, emissive: colKey, emissiveIntensity: 0.9 });
+          sg.projMats.set(colKey, mat);
+        }
+        mesh = new THREE.Mesh(sg.proj, mat);
         scene.add(mesh);
         projectileMeshes.set(b.id, mesh);
       }
@@ -1179,23 +1191,17 @@ function handleServerMessage(msg) {
       }
     }
 
-    // Sync Mario Kart 3D Banana Peels & Energy Shells
+    // Sync Mario Kart 3D Banana Peels & Energy Shells (shared GPU geometries!)
     const activeHazards = new Set();
     for (const h of msg.kartHazards || []) {
       activeHazards.add(h.id);
       let mesh = kartHazardMeshes.get(h.id);
       if (!mesh) {
         if (h.type === 'banana') {
-          mesh = new THREE.Mesh(
-            new THREE.ConeGeometry(0.65, 1.0, 6),
-            new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.55 })
-          );
+          mesh = new THREE.Mesh(sg.bananaGeo, sg.bananaMat);
           mesh.position.y = 0.5;
         } else {
-          mesh = new THREE.Mesh(
-            new THREE.TorusGeometry(0.6, 0.28, 10, 16),
-            new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.95 })
-          );
+          mesh = new THREE.Mesh(sg.shellGeo, sg.shellMat);
           mesh.rotation.x = Math.PI / 2;
           mesh.position.y = 0.65;
         }
@@ -1235,6 +1241,7 @@ function handleServerMessage(msg) {
     sfx.setMusicUrgent(false);
     sfx.victory();
     tagDangerArrow.visible = false;
+    reticle.visible = false;
     redlightBanner?.classList.add('hidden');
     bossHpWrap?.classList.add('hidden');
     teamScorePill?.classList.add('hidden');
@@ -1242,6 +1249,7 @@ function handleServerMessage(msg) {
     twistBanner?.classList.add('hidden');
     btnSpectateNext?.classList.add('hidden');
     fxSpeedlines?.classList.remove('active');
+    lastSpeedLines = false;
 
     // Record persistent cousin stats & badges!
     const myRow = (msg.standings || []).find((s) => s.id === myId);
@@ -1264,6 +1272,7 @@ function handleServerMessage(msg) {
       if (av) {
         av.setMode('default');
         av.setIt(false);
+        if (av.setFrozen) av.setFrozen(false);
         av.root.visible = true;
         av.root.scale.setScalar(1.15);
         av.root.position.set(podiumCoords[idx].x, podiumCoords[idx].y, podiumCoords[idx].z);
@@ -2701,8 +2710,10 @@ function stepLocalPhysics(rawDt) {
     const buffMult = now < local.speedBoostUntil ? 1.35 : 1.0;
     const spd = BOSS_TUNING.moveSpeed * (local.boosting ? BOSS_TUNING.boostMult : 1.0) * buffMult;
     const prevY = local.y;
-    local.x += ix * spd * dt;
-    local.z += iz * spd * dt;
+    local.x += (ix * spd + local.vx) * dt;
+    local.z += (iz * spd + local.vz) * dt;
+    local.vx *= Math.pow(0.06, dt);
+    local.vz *= Math.pow(0.06, dt);
     if (!isTouchDevice) {
       raycaster.setFromCamera(mouseNDC, camera);
       const hitPt = new THREE.Vector3();
@@ -2858,6 +2869,11 @@ function updateCamera(dt, nowSec) {
     camTarget.set(local.x, local.y + 0.5, local.z);
     camera.position.lerp(camDesired, camSmooth);
     camera.lookAt(camTarget);
+  }
+
+  if (currentMode !== 'kart' && currentMode !== 'soccer' && Math.abs(camera.fov - 62) > 0.05) {
+    camera.fov += (62 - camera.fov) * (1 - Math.exp(-6 * dt));
+    camera.updateProjectionMatrix();
   }
 
   // Apply subtle arcade camera shake!
