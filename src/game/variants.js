@@ -72,6 +72,30 @@ export const GAME_VARIANTS = {
     { id: 'koth_sunset', name: 'Sunset Acropolis', subMode: 'giant_king', subLabel: '🏛️ Titan King (Grow on Hill!)', theme: 'sunset', sky: 0x7c2d12, shiftMs: 11000, pulseMult: 1.1 },
     { id: 'koth_neon', name: 'Neon Overlook', subMode: 'blitz', subLabel: '⚡ Turbo Blitz', theme: 'neon', sky: 0x581c87, shiftMs: 6000, pulseMult: 1.3 },
     { id: 'koth_cosmic', name: 'Cosmic Crown', subMode: 'mega_knockback', subLabel: '🌌 Cosmic Launch!', theme: 'cosmic', sky: 0x090d1f, shiftMs: 9000, pulseMult: 2.0, gravityMult: 0.6 }
+  ],
+  sumo: [
+    { id: 'sumo_dojo', name: 'Golden Dojo Ring', subMode: 'classic', subLabel: '🥋 Classic Sumo', theme: 'classic', sky: 0x1e1b4b, pulseMult: 1.0 },
+    { id: 'sumo_volcano', name: 'Magma Caldera Ring', subMode: 'mega_knockback', subLabel: '🌋 2x Mega Yeet!', theme: 'volcano', sky: 0x450a0a, pulseMult: 2.0 },
+    { id: 'sumo_glacier', name: 'Slippery Ice Ring', subMode: 'ice_ring', subLabel: '🧊 Super Slippery Ice!', theme: 'glacier', sky: 0x082f49, iceFloor: true, pulseMult: 1.2 },
+    { id: 'sumo_cyber', name: 'Cyber Synth Ring', subMode: 'fast_shrink', subLabel: '⚡ Rapid Shrink!', theme: 'cyber', sky: 0x1e1b4b, shrinkMult: 1.75, pulseMult: 1.2 },
+    { id: 'sumo_candy', name: 'Donut Frosting Ring', subMode: 'bouncy_sumo', subLabel: '🦘 Bouncy Sumo!', theme: 'candy', sky: 0x831843, jumpMult: 1.6, pulseMult: 1.3 },
+    { id: 'sumo_desert', name: 'Sandstone Colosseum', subMode: 'classic', subLabel: '🏜️ Heavyweight Clash', theme: 'desert', sky: 0x78350f, pulseMult: 1.4 },
+    { id: 'sumo_moon', name: 'Lunar Crater Ring', subMode: 'low_grav', subLabel: '🪐 Low-G Moon Yeet!', theme: 'moon', sky: 0x0f172a, gravityMult: 0.42, pulseMult: 1.5 },
+    { id: 'sumo_jungle', name: 'Aztec Temple Ring', subMode: 'fast_shrink', subLabel: '🌴 Shrinking Temple!', theme: 'jungle', sky: 0x064e3b, shrinkMult: 1.6, pulseMult: 1.2 },
+    { id: 'sumo_sunset', name: 'Vaporwave Torii', subMode: 'mega_knockback', subLabel: '🌅 Sunset Smash!', theme: 'sunset', sky: 0x7c2d12, pulseMult: 1.9 },
+    { id: 'sumo_cosmic', name: 'Galaxy Void Ring', subMode: 'low_grav', subLabel: '🌌 Cosmic Bumper!', theme: 'cosmic', sky: 0x090d1f, gravityMult: 0.5, pulseMult: 1.8 }
+  ],
+  redlight: [
+    { id: 'rl_classic', name: 'Playground Courtyard', subMode: 'classic', subLabel: '🚦 Classic Red Light', theme: 'classic', sky: 0x38bdf8 },
+    { id: 'rl_cyber', name: 'Neon Laser Corridor', subMode: 'fast_cycle', subLabel: '⚡ Rapid Light Flips!', theme: 'cyber', sky: 0x1e1b4b, cycleMult: 1.55 },
+    { id: 'rl_volcano', name: 'Obsidian Bridge', subMode: 'turbo_sprint', subLabel: '🌋 Turbo Sprint!', theme: 'volcano', sky: 0x450a0a, speedMult: 1.35 },
+    { id: 'rl_glacier', name: 'Frozen Runway', subMode: 'ice_brake', subLabel: '🧊 Slippery Ice Stop!', theme: 'glacier', sky: 0x082f49, iceFloor: true },
+    { id: 'rl_candy', name: 'Gingerbread Lane', subMode: 'bouncy_run', subLabel: '🦘 Super-Bounce Sprint!', theme: 'candy', sky: 0xf472b6, jumpMult: 1.55 },
+    { id: 'rl_desert', name: 'Pharaoh Hall', subMode: 'classic', subLabel: '🏜️ Temple Dash', theme: 'desert', sky: 0xd97706 },
+    { id: 'rl_moon', name: 'Lunar Base Runway', subMode: 'low_grav', subLabel: '🪐 Low-G Moon Dash!', theme: 'moon', sky: 0x0f172a, gravityMult: 0.45 },
+    { id: 'rl_jungle', name: 'Vine Bridge Run', subMode: 'fast_cycle', subLabel: '🌴 Quick Reflexes!', theme: 'jungle', sky: 0x064e3b, cycleMult: 1.45 },
+    { id: 'rl_sunset', name: 'Retro Arcade Strip', subMode: 'turbo_sprint', subLabel: '🌅 Hyper Dash!', theme: 'sunset', sky: 0x7c2d12, speedMult: 1.3 },
+    { id: 'rl_cosmic', name: 'Starlight Deck', subMode: 'ice_brake', subLabel: '🌌 Zero-Friction Dash!', theme: 'cosmic', sky: 0x090d1f, iceFloor: true, speedMult: 1.2 }
   ]
 };
 

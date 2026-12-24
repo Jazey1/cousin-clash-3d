@@ -15,9 +15,9 @@
   <div id="lobby-overlay" class="overlay">
     <div class="card lobby-card">
       <div class="logo-block">
-        <div class="logo-badge">6 MINIGAMES IN 1</div>
+        <div class="logo-badge">8 MINIGAMES IN 1</div>
         <h1>COUSIN CLASH <span>3D</span></h1>
-        <p class="subtitle">Tag · Hockenheim Kart · Parkour · Dodgeball · Hex-Fall · King of the Hill</p>
+        <p class="subtitle">Tag · Hover-Kart · Parkour · Dodgeball · Hex-Fall · KOTH · Sumo · Red Light</p>
       </div>
 
       <!-- STEP 1: Join or Create -->
@@ -35,6 +35,14 @@
           <div class="form-group">
             <label>Hat</label>
             <div id="hat-picker" class="hat-row"></div>
+          </div>
+          <div class="form-group">
+            <label>Visor</label>
+            <div id="visor-picker" class="hat-row"></div>
+          </div>
+          <div class="form-group">
+            <label>Trail</label>
+            <div id="trail-picker" class="hat-row"></div>
           </div>
         </div>
 
@@ -65,7 +73,7 @@
         </div>
 
         <div class="players-section">
-          <div class="section-title">Players (<span id="player-count">1</span>/8)</div>
+          <div class="section-title">Players (<span id="player-count">1</span>/12)</div>
           <div id="player-list" class="player-list"></div>
         </div>
 
@@ -73,14 +81,23 @@
           <div class="control-row">
             <label>Pick a Game</label>
             <div id="mode-picker" class="mode-picker">
-              <button type="button" class="mode-chip active" data-mode="party">🎉 Party Mix (All 6!)</button>
+              <button type="button" class="mode-chip active" data-mode="party">🎉 Party Mix (All 8!)</button>
               <button type="button" class="mode-chip" data-mode="tag">🔥 Arena Tag</button>
               <button type="button" class="mode-chip" data-mode="kart">🏎️ Hockenheim GP</button>
               <button type="button" class="mode-chip" data-mode="parkour">🏃 Sky Parkour</button>
               <button type="button" class="mode-chip" data-mode="dodgeball">💥 Dodgeball</button>
               <button type="button" class="mode-chip" data-mode="hexfall">⬡ Hex-Fall</button>
               <button type="button" class="mode-chip" data-mode="koth">👑 King of Hill</button>
+              <button type="button" class="mode-chip" data-mode="sumo">🥋 Sumo Bumper</button>
+              <button type="button" class="mode-chip" data-mode="redlight">🚦 Red Light</button>
             </div>
+          </div>
+          <div class="control-row">
+            <label for="teams-select">Team Mode</label>
+            <select id="teams-select">
+              <option value="ffa" selected>🏆 Free-For-All</option>
+              <option value="teams">🔴 Red vs 🔵 Blue Teams</option>
+            </select>
           </div>
           <div class="control-row">
             <label for="variant-select">Map & Mode (10 Per Game!)</label>
@@ -115,12 +132,16 @@
 
   <!-- IN-GAME HUD -->
   <div id="hud" class="hidden">
+    <!-- Screen-space Arcade Juice Overlays -->
+    <div id="fx-speedlines" class="fx-speedlines"></div>
+    <div id="fx-vignette" class="fx-vignette"></div>
+
     <div class="hud-top">
       <div class="hud-pill game-pill">
         <span id="hud-game-icon">🎮</span>
         <div>
           <div id="hud-game-title" class="hud-title">MINIGAME</div>
-          <div id="hud-game-sub" class="hud-sub">Round 1/6</div>
+          <div id="hud-game-sub" class="hud-sub">Round 1/8</div>
         </div>
       </div>
 
@@ -134,9 +155,18 @@
         <strong id="hud-room-code">----</strong>
         <button id="btn-admin" class="icon-btn admin-btn hidden" title="Host Admin Controls">⚡</button>
         <button id="btn-switch-game" class="icon-btn hidden" title="Switch Game">🎮</button>
+        <button id="btn-music" class="icon-btn" title="Toggle Music">🎵</button>
         <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
       </div>
     </div>
+
+    <!-- Circular Glass Minimap -->
+    <div id="minimap-wrap" class="minimap-wrap">
+      <canvas id="minimap-canvas"></canvas>
+    </div>
+
+    <!-- Red Light / Green Light Status Banner -->
+    <div id="redlight-banner" class="redlight-banner hidden">🟢 GREEN LIGHT — GO!</div>
 
     <!-- Host Admin Chaos Panel -->
     <div id="admin-panel" class="admin-panel hidden">
@@ -192,6 +222,9 @@
           <button id="adm-airjump" class="adm-chip">🦘 Air Jump</button>
           <button id="adm-ice" class="adm-chip">🧊 Ice Floor</button>
           <button id="adm-invis" class="adm-chip">👻 Invisible Me</button>
+          <button id="adm-earthquake" class="adm-chip">🌋 Earthquake</button>
+          <button id="adm-magnet" class="adm-chip">🧲 Magnet</button>
+          <button id="adm-lava" class="adm-chip">🔥 Floor is Lava</button>
           <button class="adm-chip adm-accent" data-action="give_points">💰 +500 Pts</button>
         </div>
       </div>
@@ -211,6 +244,8 @@
         <div class="admin-grid">
           <button class="adm-chip adm-danger" data-action="mega_blast">💥 Mega Blast</button>
           <button class="adm-chip adm-danger" data-action="chaos_rain">☄️ Chaos Rain</button>
+          <button class="adm-chip adm-danger" data-action="meteor_shower">☄️ Meteor Shower</button>
+          <button class="adm-chip adm-accent" data-action="swap_positions">🔀 Swap All</button>
           <button class="adm-chip adm-accent" data-action="tp_all">🧲 TP All to Me</button>
           <button class="adm-chip adm-accent" data-action="freeze_others">🥶 Freeze Others</button>
           <button class="adm-chip adm-accent" data-action="give_powerup">⭐ Power-Up Me</button>
@@ -225,13 +260,15 @@
     <!-- Quick Switch Game Popover (Host) -->
     <div id="switch-game-menu" class="switch-game-menu hidden">
       <div class="switch-title">Switch Minigame</div>
-      <button type="button" class="switch-opt" data-mode="party">🎉 Party Mix (All 6!)</button>
+      <button type="button" class="switch-opt" data-mode="party">🎉 Party Mix (All 8!)</button>
       <button type="button" class="switch-opt" data-mode="tag">🔥 Arena Tag</button>
       <button type="button" class="switch-opt" data-mode="kart">🏎️ Hockenheim GP</button>
       <button type="button" class="switch-opt" data-mode="parkour">🏃 Sky Parkour</button>
       <button type="button" class="switch-opt" data-mode="dodgeball">💥 Dodgeball</button>
       <button type="button" class="switch-opt" data-mode="hexfall">⬡ Hex-Fall Survival</button>
       <button type="button" class="switch-opt" data-mode="koth">👑 King of the Hill</button>
+      <button type="button" class="switch-opt" data-mode="sumo">🥋 Sumo Bumper</button>
+      <button type="button" class="switch-opt" data-mode="redlight">🚦 Red Light</button>
     </div>
 
     <!-- Live Leaderboard -->
@@ -242,6 +279,14 @@
 
     <!-- Bottom Status & Controls -->
     <div class="hud-bottom">
+      <button id="btn-spectate-next" class="btn btn-secondary spectate-btn hidden">👁️ Next Player</button>
+      <div id="emote-bar" class="emote-bar">
+        <button class="emote-btn" data-emote="😂">😂</button>
+        <button class="emote-btn" data-emote="🔥">🔥</button>
+        <button class="emote-btn" data-emote="💀">💀</button>
+        <button class="emote-btn" data-emote="GG!">GG!</button>
+        <button class="emote-btn" data-emote="RUN!">RUN!</button>
+      </div>
       <button id="kart-item-slot" class="kart-item-slot hidden" title="Use Item (E / Click)">
         <span id="kart-item-icon">❓</span>
         <span id="kart-item-name">NO ITEM</span>
@@ -273,7 +318,12 @@
     <div class="card podium-card">
       <div id="podium-badge" class="logo-badge">ROUND COMPLETE</div>
       <h2 id="podium-title">Round Standings</h2>
+      <div id="podium-mvp" class="podium-mvp hidden"></div>
       <div id="podium-list" class="podium-list"></div>
+      <div id="podium-vote-wrap" class="podium-vote-wrap hidden">
+        <div class="vote-title">🗳️ VOTE NEXT MAP</div>
+        <div id="podium-vote-grid" class="podium-vote-grid"></div>
+      </div>
       <div id="podium-footer" class="podium-footer">Next minigame starting soon...</div>
       <div id="podium-actions" class="podium-actions hidden">
         <button id="btn-play-again" class="btn btn-primary btn-lg">Play Again</button>

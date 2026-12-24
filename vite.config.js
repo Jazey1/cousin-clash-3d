@@ -3,7 +3,14 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   build: {
     outDir: 'dist',
-    emptyOutDir: true
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'three-vendor': ['three']
+        }
+      }
+    }
   },
   server: {
     proxy: {

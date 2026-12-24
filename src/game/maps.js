@@ -55,10 +55,28 @@ export const MINIGAMES = {
     hint: 'WASD Move · Space Jump · E / Click Shockwave Pulse · Hold the Gold Hill!',
     actionLabel: 'PULSE',
     boostLabel: 'JUMP'
+  },
+  sumo: {
+    id: 'sumo',
+    name: 'Sumo Bumper Arena',
+    icon: '🥋',
+    duration: 45,
+    hint: 'WASD Move · Space Jump · E / Click Sumo Slam · Knock Cousins Off the Shrinking Ring!',
+    actionLabel: 'SLAM',
+    boostLabel: 'DASH'
+  },
+  redlight: {
+    id: 'redlight',
+    name: 'Red Light, Green Light',
+    icon: '🚦',
+    duration: 55,
+    hint: 'WASD Sprint on GREEN · FREEZE on RED · Reach the Finish Crown!',
+    actionLabel: 'JUMP',
+    boostLabel: 'SPRINT'
   }
 };
 
-export const PARTY_ORDER = ['tag', 'kart', 'parkour', 'dodgeball', 'hexfall', 'koth'];
+export const PARTY_ORDER = ['tag', 'kart', 'parkour', 'dodgeball', 'hexfall', 'koth', 'sumo', 'redlight'];
 
 export const COLORS = [
   '#38bdf8', // Sky
@@ -73,11 +91,29 @@ export const COLORS = [
 
 export const HATS = [
   { id: 'none', label: 'None' },
-  { id: 'crown', label: 'Crown' },
-  { id: 'cap', label: 'Cap' },
-  { id: 'cone', label: 'Cone' },
-  { id: 'halo', label: 'Halo' },
-  { id: 'tophat', label: 'Top Hat' }
+  { id: 'crown', label: '👑 Crown' },
+  { id: 'cap', label: '🧢 Cap' },
+  { id: 'cone', label: '🚧 Cone' },
+  { id: 'halo', label: '😇 Halo' },
+  { id: 'tophat', label: '🎩 Top Hat' },
+  { id: 'viking', label: '⚔️ Viking' },
+  { id: 'wizard', label: '🧙 Wizard' },
+  { id: 'headphones', label: '🎧 DJ' }
+];
+
+export const VISORS = [
+  { id: 'none', label: 'None' },
+  { id: 'shades', label: '🕶️ Shades' },
+  { id: 'cyber', label: '🤖 Cyber' },
+  { id: 'goggles', label: '🥽 Goggles' }
+];
+
+export const TRAILS = [
+  { id: 'none', label: 'None' },
+  { id: 'rainbow', label: '🌈 Rainbow' },
+  { id: 'fire', label: '🔥 Fire' },
+  { id: 'frost', label: '❄️ Frost' },
+  { id: 'neon', label: '⚡ Neon' }
 ];
 
 // --- 1. TAG ARENA ---

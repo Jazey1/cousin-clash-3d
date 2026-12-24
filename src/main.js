@@ -1,9 +1,12 @@
 import './style.css';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   MINIGAMES,
   COLORS,
   HATS,
+  VISORS,
+  TRAILS,
   TAG_MAP,
   KART_TRACK,
   getKartTrackPoint,
@@ -15,14 +18,17 @@ import {
   DODGEBALL_MAP
 } from './game/maps.js';
 import { GAME_VARIANTS } from './game/variants.js';
-import { createAvatar, createSwarmAvatar } from './game/avatars.js';
+import { createAvatar, SwarmRenderer } from './game/avatars.js';
 import { WorldBuilder } from './game/world.js';
+import { Minimap } from './game/minimap.js';
 import { TAG_TUNING, TAG_PORTALS, TAG_ORBS } from './game/minigames/tag.js';
 import { KART_TUNING, KART_COINS, KART_ITEM_BOXES, KART_OBSTACLES } from './game/minigames/kart.js';
 import { PARKOUR_TUNING, PARKOUR_RINGS } from './game/minigames/parkour.js';
 import { DODGEBALL_TUNING, DODGEBALL_POWERUPS } from './game/minigames/dodgeball.js';
 import { HEXFALL_TUNING, generateHexTiles } from './game/minigames/hexfall.js';
 import { KOTH_MAP, KOTH_TUNING } from './game/minigames/koth.js';
+import { SUMO_MAP, SUMO_TUNING } from './game/minigames/sumo.js';
+import { REDLIGHT_MAP, REDLIGHT_TUNING } from './game/minigames/redlight.js';
 import { sfx } from './audio.js';
 
 const HEX_TILES = generateHexTiles();
@@ -41,6 +47,8 @@ const roomPanel = document.getElementById('room-panel');
 const playerNameInput = document.getElementById('player-name');
 const colorPicker = document.getElementById('color-picker');
 const hatPicker = document.getElementById('hat-picker');
+const visorPicker = document.getElementById('visor-picker');
+const trailPicker = document.getElementById('trail-picker');
 const roomCodeInput = document.getElementById('room-code-input');
 const lobbyError = document.getElementById('lobby-error');
 const displayRoomCode = document.getElementById('display-room-code');
@@ -51,8 +59,17 @@ const guestWaiting = document.getElementById('guest-waiting');
 const modePicker = document.getElementById('mode-picker');
 const variantSelect = document.getElementById('variant-select');
 const botCountSelect = document.getElementById('bot-count');
+const teamsSelect = document.getElementById('teams-select');
 let activeVariant = null;
 let potatoTimer = null;
+let sumoRadius = SUMO_MAP.baseRadius;
+let lightState = 'green';
+let kartMinimapPts = [];
+let spectateTargetId = null;
+let lastSnapshotPlayers = [];
+let cameraShake = 0;
+let hitFlashTimeout = null;
+
 const btnSwitchGame = document.getElementById('btn-switch-game');
 const switchGameMenu = document.getElementById('switch-game-menu');
 const btnAdmin = document.getElementById('btn-admin');
@@ -65,6 +82,17 @@ const admDisco = document.getElementById('adm-disco');
 const admAirjump = document.getElementById('adm-airjump');
 const admIce = document.getElementById('adm-ice');
 const admInvis = document.getElementById('adm-invis');
+const admEarthquake = document.getElementById('adm-earthquake');
+const admMagnet = document.getElementById('adm-magnet');
+const admLava = document.getElementById('adm-lava');
+const btnMusic = document.getElementById('btn-music');
+const fxSpeedlines = document.getElementById('fx-speedlines');
+const fxVignette = document.getElementById('fx-vignette');
+const redlightBanner = document.getElementById('redlight-banner');
+const emoteBar = document.getElementById('emote-bar');
+const btnSpectateNext = document.getElementById('btn-spectate-next');
+const minimapCanvas = document.getElementById('minimap-canvas');
+const minimap = minimapCanvas ? new Minimap(minimapCanvas) : null;
 let selectedMode = 'party';
 
 let admin = {
@@ -78,6 +106,9 @@ let admin = {
   airJump: false,
   iceFloor: false,
   hostInvisible: false,
+  earthquake: false,
+  magnet: false,
+  floorLava: false,
   frozenUntil: 0
 };
 
@@ -101,7 +132,10 @@ const kartItemName = document.getElementById('kart-item-name');
 const podiumOverlay = document.getElementById('podium-overlay');
 const podiumBadge = document.getElementById('podium-badge');
 const podiumTitle = document.getElementById('podium-title');
+const podiumMvp = document.getElementById('podium-mvp');
 const podiumList = document.getElementById('podium-list');
+const podiumVoteWrap = document.getElementById('podium-vote-wrap');
+const podiumVoteGrid = document.getElementById('podium-vote-grid');
 const podiumFooter = document.getElementById('podium-footer');
 const podiumActions = document.getElementById('podium-actions');
 
@@ -114,6 +148,8 @@ const joystickKnob = document.getElementById('joystick-knob');
 // --- CLIENT STATE ---
 let selectedColor = COLORS[Math.floor(Math.random() * COLORS.length)];
 let selectedHat = 'crown';
+let selectedVisor = 'none';
+let selectedTrail = 'rainbow';
 let ws = null;
 let myId = null;
 let currentRoom = null;
@@ -136,6 +172,8 @@ const local = {
   checkpoint: 0,
   lap: 1,
   isIt: false,
+  frozen: false,
+  onHill: false,
   eliminated: false,
   finished: false,
   stunTimer: 0,
@@ -147,13 +185,26 @@ const local = {
   starUntil: 0,
   spinoutTimer: 0,
   kartVy: 0,
+  driftTimer: 0,
+  driftDir: 0,
+  driftTier: 0,
   pickupCooldowns: new Map()
 };
 
 const avatars = new Map();
+const swarmMeta = new Map();
 const remoteTargets = new Map();
 const projectileMeshes = new Map();
 const kartHazardMeshes = new Map();
+
+function triggerHitFlash(shakeAmt = 0.45) {
+  cameraShake = Math.max(cameraShake, shakeAmt);
+  if (fxVignette) {
+    fxVignette.classList.add('active');
+    clearTimeout(hitFlashTimeout);
+    hitFlashTimeout = setTimeout(() => fxVignette.classList.remove('active'), 260);
+  }
+}
 
 function updateKartItemUI() {
   if (currentMode !== 'kart') {
@@ -217,31 +268,52 @@ let mouseDown = false;
 const raycaster = new THREE.Raycaster();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-// --- THREE.JS SETUP ---
+const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+if (isTouchDevice) {
+  touchControls.classList.remove('hidden');
+}
+
+// --- THREE.JS SETUP (Stylized High-Polish Graphics + 120Hz Adaptive Performance) ---
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 600);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+let currentPixelRatio = Math.min(window.devicePixelRatio, isTouchDevice ? 1.5 : 2);
+renderer.setPixelRatio(currentPixelRatio);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 canvasContainer.appendChild(renderer.domElement);
 
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.95);
+// Studio reflections (makes metallic crowns, glossy hexes, visors & hover-karts pop!)
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+pmrem.dispose();
+
+// 3-Point Stylized Lighting
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.92);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.25);
 dirLight.position.set(28, 48, 22);
 dirLight.castShadow = true;
-dirLight.shadow.mapSize.set(1024, 1024);
+const shadowRes = isTouchDevice ? 1024 : 2048;
+dirLight.shadow.mapSize.set(shadowRes, shadowRes);
+dirLight.shadow.bias = -0.0005;
 dirLight.shadow.camera.near = 5;
-dirLight.shadow.camera.far = 170;
+dirLight.shadow.camera.far = 175;
 const d = 58;
 dirLight.shadow.camera.left = -d;
 dirLight.shadow.camera.right = d;
 dirLight.shadow.camera.top = d;
 dirLight.shadow.camera.bottom = -d;
 scene.add(dirLight);
+
+const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
+rimLight.position.set(-28, 24, -30);
+scene.add(rimLight);
 
 const reticle = new THREE.Mesh(
   new THREE.RingGeometry(0.55, 0.85, 20),
@@ -252,6 +324,23 @@ reticle.position.y = 0.08;
 reticle.visible = false;
 scene.add(reticle);
 
+// 3D Tag Danger Arrow orbiting player's feet pointing at the nearest IT tagger!
+const tagDangerArrow = new THREE.Group();
+const arrowMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide });
+const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.05, 4), arrowMat);
+arrowTip.rotation.x = Math.PI / 2;
+arrowTip.position.set(0, 0.35, 2.35);
+const arrowGlow = new THREE.Mesh(
+  new THREE.RingGeometry(0.3, 0.55, 16),
+  new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+);
+arrowGlow.rotation.x = -Math.PI / 2;
+arrowGlow.position.set(0, 0.2, 1.75);
+tagDangerArrow.add(arrowTip, arrowGlow);
+tagDangerArrow.visible = false;
+scene.add(tagDangerArrow);
+
+const swarmRenderer = new SwarmRenderer(scene, 320);
 const world = new WorldBuilder(scene);
 world.build('lobby');
 
@@ -262,7 +351,7 @@ COLORS.forEach((c) => {
   el.style.background = c;
   el.addEventListener('click', () => {
     selectedColor = c;
-    document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+    colorPicker.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
     el.classList.add('active');
   });
   colorPicker.appendChild(el);
@@ -274,11 +363,39 @@ HATS.forEach((h) => {
   el.textContent = h.label;
   el.addEventListener('click', () => {
     selectedHat = h.id;
-    document.querySelectorAll('.hat-chip').forEach((s) => s.classList.remove('active'));
+    hatPicker.querySelectorAll('.hat-chip').forEach((s) => s.classList.remove('active'));
     el.classList.add('active');
   });
   hatPicker.appendChild(el);
 });
+
+if (visorPicker) {
+  VISORS.forEach((v) => {
+    const el = document.createElement('button');
+    el.className = `hat-chip ${v.id === selectedVisor ? 'active' : ''}`;
+    el.textContent = v.label;
+    el.addEventListener('click', () => {
+      selectedVisor = v.id;
+      visorPicker.querySelectorAll('.hat-chip').forEach((s) => s.classList.remove('active'));
+      el.classList.add('active');
+    });
+    visorPicker.appendChild(el);
+  });
+}
+
+if (trailPicker) {
+  TRAILS.forEach((t) => {
+    const el = document.createElement('button');
+    el.className = `hat-chip ${t.id === selectedTrail ? 'active' : ''}`;
+    el.textContent = t.label;
+    el.addEventListener('click', () => {
+      selectedTrail = t.id;
+      trailPicker.querySelectorAll('.hat-chip').forEach((s) => s.classList.remove('active'));
+      el.classList.add('active');
+    });
+    trailPicker.appendChild(el);
+  });
+}
 
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('room')) {
@@ -286,11 +403,6 @@ if (urlParams.get('room')) {
 }
 const savedName = localStorage.getItem('cc3d_name');
 if (savedName) playerNameInput.value = savedName;
-
-const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-if (isTouchDevice) {
-  touchControls.classList.remove('hidden');
-}
 
 // --- UI HELPERS ---
 let bannerTimeout = null;
@@ -314,21 +426,35 @@ function syncAvatars(players) {
   for (const [id, av] of avatars) {
     if (!activeIds.has(id)) {
       scene.remove(av.root);
+      if (av.dispose) av.dispose();
       avatars.delete(id);
       remoteTargets.delete(id);
     }
   }
+  swarmMeta.clear();
+  swarmRenderer.setMode(currentMode);
+
   let botIdx = 0;
   for (const p of players) {
     const useSwarm = Boolean(p.isBot && botIdx >= 12);
     if (p.isBot) botIdx += 1;
-    if (!avatars.has(p.id)) {
-      const av = useSwarm ? createSwarmAvatar(p) : createAvatar(p);
+    if (useSwarm) {
+      if (avatars.has(p.id)) {
+        const old = avatars.get(p.id);
+        scene.remove(old.root);
+        if (old.dispose) old.dispose();
+        avatars.delete(p.id);
+      }
+      swarmMeta.set(p.id, { color: p.color || '#38bdf8', team: p.team || null });
+    } else if (!avatars.has(p.id)) {
+      const av = createAvatar(p);
       av.setMode(currentMode);
       scene.add(av.root);
       avatars.set(p.id, av);
     } else {
-      avatars.get(p.id).setMode(currentMode);
+      const av = avatars.get(p.id);
+      av.setMode(currentMode);
+      if (av.setTeam) av.setTeam(p.team || null);
     }
   }
 }
@@ -403,6 +529,8 @@ function connectAndSend(payload) {
   payload.name = name;
   payload.color = selectedColor;
   payload.hat = selectedHat;
+  payload.visor = selectedVisor;
+  payload.trail = selectedTrail;
 
   if (ws && ws.readyState === 1) {
     ws.send(JSON.stringify(payload));
@@ -417,6 +545,7 @@ function connectAndSend(payload) {
     const wasInRoom = Boolean(currentRoom);
     ws = null;
     currentRoom = null;
+    sfx.stopMusic();
     if (phase !== 'lobby' || wasInRoom) {
       lobbyOverlay.classList.remove('hidden');
       setupPanel.classList.remove('hidden');
@@ -430,18 +559,53 @@ function connectAndSend(payload) {
   ws.onmessage = (e) => handleServerMessage(JSON.parse(e.data));
 }
 
+function updateRedlightBanner(state) {
+  if (!redlightBanner) return;
+  if (currentMode !== 'redlight' || phase === 'lobby' || phase === 'intermission' || phase === 'finished') {
+    redlightBanner.classList.add('hidden');
+    return;
+  }
+  redlightBanner.classList.remove('hidden', 'green', 'yellow', 'red');
+  if (state === 'green') {
+    redlightBanner.classList.add('green');
+    redlightBanner.textContent = '🟢 GREEN LIGHT — GO!';
+  } else if (state === 'yellow') {
+    redlightBanner.classList.add('yellow');
+    redlightBanner.textContent = '🟡 WATCH OUT...';
+  } else {
+    redlightBanner.classList.add('red');
+    redlightBanner.textContent = '🔴 RED LIGHT — FREEZE!';
+  }
+}
+
 function handleServerMessage(msg) {
   if (msg.type === 'error') { showError(msg.message); return; }
   if (msg.type === 'joined') { myId = msg.playerId; renderLobbyRoom(msg.room); return; }
   if (msg.type === 'room_update') { renderLobbyRoom(msg.room); return; }
+
+  if (msg.type === 'vote_update' && podiumVoteGrid) {
+    const counts = msg.counts || [0, 0, 0];
+    podiumVoteGrid.querySelectorAll('.vote-card').forEach((card, idx) => {
+      const badge = card.querySelector('.vote-count');
+      if (badge) badge.textContent = `${counts[idx] || 0} votes`;
+    });
+    return;
+  }
 
   if (msg.type === 'round_start') {
     currentRoom = msg.room;
     currentMode = msg.minigame;
     activeVariant = msg.variant || null;
     potatoTimer = null;
+    sumoRadius = SUMO_MAP.baseRadius;
+    lightState = 'green';
+    spectateTargetId = null;
     if (currentMode === 'kart') {
       setActiveKartCircuit(activeVariant?.track || 'hockenheim');
+      kartMinimapPts = [];
+      for (let i = 0; i < 64; i++) {
+        kartMinimapPts.push(getKartTrackPoint((i / 64) * Math.PI * 2));
+      }
     }
     phase = 'countdown';
     hexBroken = {};
@@ -452,6 +616,7 @@ function handleServerMessage(msg) {
     lobbyOverlay.classList.add('hidden');
     podiumOverlay.classList.add('hidden');
     hud.classList.remove('hidden');
+    btnSpectateNext?.classList.add('hidden');
 
     hudGameIcon.textContent = mg.icon;
     hudGameTitle.textContent = activeVariant ? `${mg.name} — ${activeVariant.name}` : mg.name;
@@ -461,6 +626,8 @@ function handleServerMessage(msg) {
     touchBtnAction.textContent = mg.actionLabel;
     touchBtnBoost.textContent = mg.boostLabel;
     reticle.visible = currentMode === 'dodgeball' && !isTouchDevice;
+    tagDangerArrow.visible = false;
+    updateRedlightBanner('green');
 
     world.build(currentMode, activeVariant);
     syncAvatars(currentRoom.players);
@@ -478,6 +645,7 @@ function handleServerMessage(msg) {
     local.finished = false;
     local.eliminated = false;
     local.frozen = false;
+    local.onHill = false;
     local.stunTimer = 0;
     local.portalCooldownUntil = 0;
     local.speedBoostUntil = 0;
@@ -486,6 +654,9 @@ function handleServerMessage(msg) {
     local.starUntil = 0;
     local.spinoutTimer = 0;
     local.kartVy = 0;
+    local.driftTimer = 0;
+    local.driftDir = 0;
+    local.driftTier = 0;
     local.pickupCooldowns.clear();
     updateKartItemUI();
 
@@ -497,7 +668,7 @@ function handleServerMessage(msg) {
     if (msg.room?.admin) { admin = { ...msg.room.admin }; syncAdminUI(); }
     updateAdminBotCount();
 
-    const idx = currentRoom.players.findIndex((p) => p.id === myId);
+    const idx = Math.max(0, currentRoom.players.findIndex((p) => p.id === myId));
     const total = currentRoom.players.length;
     if (currentMode === 'tag' || currentMode === 'dodgeball') {
       const a = (idx / Math.max(1, total)) * Math.PI * 2;
@@ -533,8 +704,22 @@ function handleServerMessage(msg) {
       local.z = Math.sin(a) * 20;
       local.y = 0.5;
       local.yaw = a + Math.PI;
+    } else if (currentMode === 'sumo') {
+      const a = (idx / Math.max(1, total)) * Math.PI * 2;
+      const rad = Math.min(14, 7 + (idx % 3) * 2.5);
+      local.x = Math.cos(a) * rad;
+      local.z = Math.sin(a) * rad;
+      local.y = 0.5;
+      local.yaw = a + Math.PI;
+    } else if (currentMode === 'redlight') {
+      local.x = ((idx % 8) - 3.5) * 3.2;
+      local.z = REDLIGHT_MAP.startZ - Math.floor(idx / 8) * 2.4;
+      local.y = 0;
+      local.yaw = Math.PI;
     }
 
+    sfx.setMusicUrgent(false);
+    sfx.startMusic();
     showBanner(`${mg.icon} ${mg.name.toUpperCase()}!`, 1100);
     sfx.countdown(false);
     setTimeout(() => { if (phase === 'countdown') { showBanner('3', 800); sfx.countdown(false); } }, 800);
@@ -558,6 +743,42 @@ function handleServerMessage(msg) {
   }
 
   if (msg.type === 'event') {
+    if (msg.event === 'emote') {
+      const av = avatars.get(msg.playerId);
+      if (av && av.showEmote) av.showEmote(msg.text);
+      sfx.emote();
+      return;
+    }
+    if (msg.event === 'light_change') {
+      lightState = msg.state;
+      updateRedlightBanner(lightState);
+      if (lightState === 'red') sfx.redLight();
+      else if (lightState === 'green') sfx.greenLight();
+      return;
+    }
+    if (msg.event === 'rl_zap') {
+      local.z = msg.z;
+      local.vx = 0;
+      local.vz = 0;
+      sfx.hit();
+      triggerHitFlash(0.65);
+      world.spawnBurst(local.x, 1.2, local.z, 0xef4444, 22);
+      showBanner('🔴 ZAPPED! MOVED ON RED LIGHT!', 1400);
+      return;
+    }
+    if (msg.event === 'meteor_shower') {
+      sfx.earthquake();
+      triggerHitFlash(0.75);
+      for (const m of msg.meteors || []) {
+        world.spawnBurst(m.x, 2.0, m.z, 0xf97316, 18);
+        if (Math.hypot(local.x - m.x, local.z - m.z) < 7.5) {
+          local.vy = 20;
+          local.grounded = false;
+        }
+      }
+      showBanner(`☄️ METEOR SHOWER BY ${msg.fromName}!`, 1400);
+      return;
+    }
     if (msg.event === 'admin_banner') {
       sfx.checkpoint();
       showBanner(msg.text, 1300);
@@ -654,7 +875,13 @@ function handleServerMessage(msg) {
     serverTime = msg.serverTime;
     hudTimer.textContent = msg.timeLeft;
     hudTimer.classList.toggle('urgent', msg.timeLeft <= 10);
+    sfx.setMusicUrgent(msg.timeLeft <= 10 && msg.timeLeft > 0);
     if (typeof msg.potatoTimer === 'number') potatoTimer = msg.potatoTimer;
+    if (typeof msg.sumoRadius === 'number') sumoRadius = msg.sumoRadius;
+    if (msg.lightState) {
+      lightState = msg.lightState;
+      updateRedlightBanner(lightState);
+    }
     if (msg.hexBroken) hexBroken = msg.hexBroken;
     if (typeof msg.activeHill === 'number') activeHill = msg.activeHill;
     if (msg.admin) {
@@ -662,13 +889,52 @@ function handleServerMessage(msg) {
       syncAdminUI();
     }
 
-    for (const p of msg.players) {
+    // Decode compact array snapshot [id, x, y, z, yaw, score, roundScore, flags, lap, checkpoint, teamIdx]
+    const decodedPlayers = msg.cp
+      ? msg.cp.map((a) => ({
+          id: a[0],
+          x: a[1],
+          y: a[2],
+          z: a[3],
+          yaw: a[4],
+          score: a[5],
+          roundScore: a[6],
+          isIt: Boolean(a[7] & 1),
+          frozen: Boolean(a[7] & 2),
+          onHill: Boolean(a[7] & 4),
+          eliminated: Boolean(a[7] & 8),
+          finished: Boolean(a[7] & 16),
+          lap: a[8] || 1,
+          checkpoint: a[9] || 0,
+          team: a[10] === 1 ? 'red' : (a[10] === 2 ? 'blue' : null)
+        }))
+      : (msg.players || []);
+
+    lastSnapshotPlayers = decodedPlayers;
+    const swarmList = [];
+
+    for (const p of decodedPlayers) {
       const av = avatars.get(p.id);
       if (av) {
         av.setIt(Boolean(p.isIt));
+        if (av.setFrozen) av.setFrozen(Boolean(p.frozen) || (p.id === myId && local.stunTimer > 0));
+        if (av.setTeam && p.team !== av.team) av.setTeam(p.team);
         const hideHost = Boolean(admin.hostInvisible && currentRoom && p.id === currentRoom.hostId && myId !== currentRoom.hostId);
         av.root.visible = !p.eliminated && !hideHost;
+      } else if (swarmMeta.has(p.id)) {
+        const sm = swarmMeta.get(p.id);
+        swarmList.push({
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          yaw: p.yaw,
+          color: sm.color,
+          isIt: p.isIt,
+          eliminated: p.eliminated,
+          scale: (currentMode === 'tag' && activeVariant?.subMode === 'juggernaut') ? (p.isIt ? 2.15 : 0.68) : (currentMode === 'koth' && activeVariant?.subMode === 'giant_king' && p.onHill ? 2.0 : 1)
+        });
       }
+
       if (p.id === myId) {
         local.isIt = Boolean(p.isIt);
         local.frozen = Boolean(p.frozen);
@@ -678,11 +944,42 @@ function handleServerMessage(msg) {
         local.finished = Boolean(p.finished);
         if (p.eliminated && !local.eliminated) {
           local.eliminated = true;
-          showBanner('💀 ELIMINATED! WATCHING SURVIVORS...', 2200);
+          btnSpectateNext?.classList.remove('hidden');
+          showBanner('💀 ELIMINATED! TAP 👁️ TO SPECTATE!', 2200);
         }
       } else {
-        remoteTargets.set(p.id, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, isIt: Boolean(p.isIt), onHill: Boolean(p.onHill) });
+        remoteTargets.set(p.id, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, isIt: Boolean(p.isIt), onHill: Boolean(p.onHill), eliminated: Boolean(p.eliminated) });
       }
+    }
+
+    swarmRenderer.update(swarmList, admin.sizeMult || 1, performance.now() / 1000);
+
+    if (minimap) {
+      const metaMap = new Map((currentRoom?.players || []).map((rp) => [rp.id, rp]));
+      const mmPlayers = decodedPlayers.map((p) => {
+        const m = metaMap.get(p.id);
+        return {
+          id: p.id,
+          x: p.id === myId ? local.x : p.x,
+          z: p.id === myId ? local.z : p.z,
+          yaw: p.id === myId ? local.yaw : p.yaw,
+          color: m?.color || '#38bdf8',
+          isIt: p.isIt,
+          frozen: p.frozen,
+          eliminated: p.eliminated,
+          isBot: Boolean(m?.isBot),
+          team: p.team
+        };
+      });
+      minimap.render({
+        mode: currentMode,
+        players: mmPlayers,
+        myId,
+        activeHill: KOTH_MAP.hills[activeHill] || activeHill,
+        sumoRadius,
+        lightState,
+        kartPoints: kartMinimapPts
+      });
     }
 
     const activeProjs = new Set();
@@ -744,35 +1041,99 @@ function handleServerMessage(msg) {
       }
     }
 
-    renderLeaderboard(msg.players);
+    renderLeaderboard(decodedPlayers);
     updateHudStatus();
     return;
   }
 
   if (msg.type === 'round_end') {
     phase = msg.isFinal ? 'finished' : 'intermission';
+    sfx.setMusicUrgent(false);
     sfx.victory();
+    tagDangerArrow.visible = false;
+    redlightBanner?.classList.add('hidden');
+    btnSpectateNext?.classList.add('hidden');
+    fxSpeedlines?.classList.remove('active');
+
+    // Build 3D Interactive Victory Podium Stage behind the overlay!
+    world.build('podium');
+    swarmRenderer.update([], 1, 0);
+    const podiumCoords = [
+      { x: 0, y: 3.4, z: 0 },
+      { x: -4.2, y: 2.3, z: 0 },
+      { x: 4.2, y: 1.5, z: 0 }
+    ];
+    for (const av of avatars.values()) av.root.visible = false;
+    msg.standings.slice(0, 3).forEach((s, idx) => {
+      const av = avatars.get(s.id);
+      if (av) {
+        av.setMode('default');
+        av.setIt(false);
+        av.root.visible = true;
+        av.root.scale.setScalar(1.15);
+        av.root.position.set(podiumCoords[idx].x, podiumCoords[idx].y, podiumCoords[idx].z);
+        av.root.rotation.y = 0;
+      }
+    });
+
     podiumOverlay.classList.remove('hidden');
     podiumBadge.textContent = msg.isFinal ? '🏆 PARTY CHAMPION 🏆' : 'ROUND COMPLETE';
     podiumTitle.textContent = msg.isFinal
       ? `${msg.standings[0]?.name || 'Winner'} Wins the Party!`
       : `${MINIGAMES[msg.minigame]?.name || 'Round'} Standings`;
 
+    // MVP Badges
+    if (podiumMvp) {
+      const badges = msg.mvpBadges || [];
+      podiumMvp.innerHTML = badges.map((b) => `<span class="mvp-badge">${b}</span>`).join('');
+      podiumMvp.classList.toggle('hidden', badges.length === 0);
+    }
+
     const medals = ['🥇', '🥈', '🥉'];
     podiumList.innerHTML = '';
-    msg.standings.forEach((s, idx) => {
+    msg.standings.slice(0, 8).forEach((s, idx) => {
       const row = document.createElement('div');
       row.className = `podium-row rank-${idx + 1}`;
+      const teamTag = s.team === 'red' ? '🔴 ' : (s.team === 'blue' ? '🔵 ' : '');
       row.innerHTML = `
         <div class="podium-left">
           <span class="podium-medal">${medals[idx] || `#${idx + 1}`}</span>
           <span class="player-dot" style="background:${s.color}"></span>
-          <span>${s.name}</span>
+          <span>${teamTag}${s.name}</span>
         </div>
         <span class="podium-pts">${s.score} pts</span>
       `;
       podiumList.appendChild(row);
     });
+
+    // Post-Round Map Voting Cards!
+    if (podiumVoteWrap && podiumVoteGrid) {
+      const opts = msg.voteOptions || [];
+      if (!msg.isFinal && opts.length > 0) {
+        podiumVoteWrap.classList.remove('hidden');
+        podiumVoteGrid.innerHTML = '';
+        opts.forEach((opt, idx) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'vote-card';
+          card.innerHTML = `
+            <span class="vote-icon">${opt.icon}</span>
+            <span class="vote-name">${opt.name}</span>
+            <span class="vote-sub">${opt.subLabel}</span>
+            <span class="vote-count">0 votes</span>
+          `;
+          card.addEventListener('click', () => {
+            podiumVoteGrid.querySelectorAll('.vote-card').forEach((c) => c.classList.remove('voted'));
+            card.classList.add('voted');
+            sfx.coin();
+            if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'vote_map', idx }));
+          });
+          podiumVoteGrid.appendChild(card);
+        });
+      } else {
+        podiumVoteWrap.classList.add('hidden');
+      }
+    }
 
     const isHost = currentRoom && currentRoom.hostId === myId;
     podiumFooter.classList.toggle('hidden', msg.isFinal);
@@ -784,9 +1145,13 @@ function updateHudStatus() {
   const now = performance.now();
   if (currentMode === 'tag') {
     const buff = now < local.speedBoostUntil ? ' ⚡TURBO!' : '';
-    hudStatus.textContent = (local.isIt ? '🔥 YOU ARE IT! TAG SOMEONE!' : '🏃 RUN! USE PORTALS & ORBS!') + buff;
+    const sub = activeVariant?.subMode;
+    if (local.frozen) hudStatus.textContent = '🧊 YOU ARE FROZEN! WAIT FOR A TEAMMATE!';
+    else if (sub === 'hotpotato' && potatoTimer !== null) hudStatus.textContent = (local.isIt ? `💣 PASS THE BOMB! (${potatoTimer}s)` : `💣 BOMB TIMER: ${potatoTimer}s`) + buff;
+    else hudStatus.textContent = (local.isIt ? '🔥 YOU ARE IT! TAG SOMEONE!' : '🏃 FOLLOW RED ARROW AWAY FROM IT!') + buff;
   } else if (currentMode === 'kart') {
-    hudStatus.textContent = local.finished ? '🏆 FINISHED!' : `🏁 HOCKENHEIM GP · LAP ${local.lap} / ${MINIGAMES.kart.laps}`;
+    const driftTxt = local.driftTier > 0 ? [' ', ' · 💙 DRIFT!', ' · 🧡 SUPER DRIFT!', ' · 💜 ULTRA DRIFT!'][local.driftTier] : '';
+    hudStatus.textContent = local.finished ? '🏆 FINISHED!' : `🏁 LAP ${local.lap} / ${MINIGAMES.kart.laps}${driftTxt}`;
   } else if (currentMode === 'parkour') {
     hudStatus.textContent = local.finished ? '👑 REACHED THE CROWN!' : `🚩 CHECKPOINT ${local.checkpoint} / 3`;
   } else if (currentMode === 'dodgeball') {
@@ -797,6 +1162,10 @@ function updateHudStatus() {
   } else if (currentMode === 'koth') {
     const hill = KOTH_MAP.hills[activeHill] || KOTH_MAP.hills[0];
     hudStatus.textContent = `👑 HOLD ${hill.name.toUpperCase()}! (E / CLICK TO PULSE)`;
+  } else if (currentMode === 'sumo') {
+    hudStatus.textContent = local.eliminated ? '💀 KNOCKED OUT — SPECTATING' : `🥋 RING: ${Math.round(sumoRadius)}m · E / CLICK SUMO SLAM!`;
+  } else if (currentMode === 'redlight') {
+    hudStatus.textContent = local.finished ? '🏆 CROSSED THE FINISH LINE!' : `🚦 CHECKPOINT ${local.checkpoint} / 3 · FREEZE ON RED!`;
   }
 }
 
@@ -866,6 +1235,9 @@ function syncAdminUI() {
   admAirjump?.classList.toggle('active', Boolean(admin.airJump));
   admIce?.classList.toggle('active', Boolean(admin.iceFloor));
   admInvis?.classList.toggle('active', Boolean(admin.hostInvisible));
+  admEarthquake?.classList.toggle('active', Boolean(admin.earthquake));
+  admMagnet?.classList.toggle('active', Boolean(admin.magnet));
+  admLava?.classList.toggle('active', Boolean(admin.floorLava));
 }
 
 btnAdmin?.addEventListener('click', () => {
@@ -883,7 +1255,10 @@ const toggleMap = [
   [admDisco, 'discoMode'],
   [admAirjump, 'airJump'],
   [admIce, 'iceFloor'],
-  [admInvis, 'hostInvisible']
+  [admInvis, 'hostInvisible'],
+  [admEarthquake, 'earthquake'],
+  [admMagnet, 'magnet'],
+  [admLava, 'floorLava']
 ];
 for (const [el, key] of toggleMap) {
   if (!el) continue;
@@ -930,7 +1305,12 @@ switchGameMenu?.querySelectorAll('.switch-opt').forEach((opt) => {
     selectedMode = opt.dataset.mode || 'party';
     switchGameMenu.classList.add('hidden');
     if (ws && ws.readyState === 1) {
-      ws.send(JSON.stringify({ type: 'start', mode: selectedMode, botCount: Number(botCountSelect.value) }));
+      ws.send(JSON.stringify({
+        type: 'start',
+        mode: selectedMode,
+        botCount: Number(botCountSelect.value),
+        teamsEnabled: teamsSelect ? teamsSelect.value === 'teams' : false
+      }));
     }
   });
 });
@@ -946,7 +1326,8 @@ document.getElementById('btn-start-game').addEventListener('click', () => {
     type: 'start',
     mode: selectedMode,
     variantId: variantSelect ? variantSelect.value : 'random',
-    botCount: Number(botCountSelect.value)
+    botCount: Number(botCountSelect.value),
+    teamsEnabled: teamsSelect ? teamsSelect.value === 'teams' : false
   }));
 });
 
@@ -956,7 +1337,8 @@ document.getElementById('btn-play-again').addEventListener('click', () => {
     type: 'start',
     mode: selectedMode,
     variantId: variantSelect ? variantSelect.value : 'random',
-    botCount: Number(botCountSelect.value)
+    botCount: Number(botCountSelect.value),
+    teamsEnabled: teamsSelect ? teamsSelect.value === 'teams' : false
   }));
 });
 
@@ -981,6 +1363,31 @@ document.getElementById('btn-mute').addEventListener('click', () => {
   document.getElementById('btn-mute').textContent = muted ? '🔇' : '🔊';
 });
 
+btnMusic?.addEventListener('click', () => {
+  const mMuted = sfx.toggleMusic();
+  btnMusic.textContent = mMuted ? '🔕' : '🎵';
+});
+
+emoteBar?.querySelectorAll('.emote-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const text = btn.dataset.emote || '🔥';
+    const myAv = avatars.get(myId);
+    if (myAv && myAv.showEmote) myAv.showEmote(text);
+    sfx.emote();
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'emote', text }));
+  });
+});
+
+btnSpectateNext?.addEventListener('click', () => {
+  const alive = lastSnapshotPlayers.filter((p) => !p.eliminated && p.id !== myId && avatars.has(p.id));
+  if (!alive.length) return;
+  const curIdx = alive.findIndex((p) => p.id === spectateTargetId);
+  const next = alive[(curIdx + 1) % alive.length];
+  spectateTargetId = next.id;
+  const meta = currentRoom?.players?.find((rp) => rp.id === next.id);
+  showBanner(`👁️ SPECTATING ${meta?.name || 'SURVIVOR'}`, 1000);
+});
+
 // --- INPUT LISTENERS ---
 window.addEventListener('keydown', (e) => {
   if (document.activeElement?.tagName === 'INPUT') return;
@@ -989,10 +1396,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
     if (currentMode === 'dodgeball') fireBlaster();
-    else if (currentMode === 'tag' || currentMode === 'parkour' || currentMode === 'hexfall' || currentMode === 'koth') tryJump();
+    else if (currentMode === 'tag' || currentMode === 'parkour' || currentMode === 'hexfall' || currentMode === 'koth' || currentMode === 'sumo' || currentMode === 'redlight') tryJump();
   }
   if (e.code === 'KeyE') {
-    if (currentMode === 'koth') triggerPulse();
+    if (currentMode === 'koth' || currentMode === 'sumo') triggerPulse();
     else if (currentMode === 'kart') useKartItem();
   }
 });
@@ -1006,10 +1413,10 @@ window.addEventListener('mousemove', (e) => {
 
 window.addEventListener('mousedown', (e) => {
   if (e.button !== 0 || phase !== 'playing') return;
-  if (e.target.closest('.overlay') || e.target.closest('.hud-pill') || e.target.closest('.switch-game-menu') || e.target.closest('.kart-item-slot') || e.target.closest('.admin-panel')) return;
+  if (e.target.closest('.overlay') || e.target.closest('.hud-pill') || e.target.closest('.switch-game-menu') || e.target.closest('.kart-item-slot') || e.target.closest('.admin-panel') || e.target.closest('.emote-bar') || e.target.closest('.spectate-btn')) return;
   mouseDown = true;
   if (currentMode === 'dodgeball') fireBlaster();
-  else if (currentMode === 'koth') triggerPulse();
+  else if (currentMode === 'koth' || currentMode === 'sumo') triggerPulse();
   else if (currentMode === 'kart') useKartItem();
 });
 
@@ -1068,7 +1475,7 @@ touchBtnAction.addEventListener('touchstart', (e) => {
   if (phase !== 'playing') return;
   if (currentMode === 'dodgeball') { aimAtNearestIfTouch(); fireBlaster(); }
   else if (currentMode === 'kart') keys.Space = true;
-  else if (currentMode === 'koth') triggerPulse();
+  else if (currentMode === 'koth' || currentMode === 'sumo') triggerPulse();
   else tryJump();
 }, { passive: false });
 touchBtnAction.addEventListener('touchend', () => { keys.Space = false; });
@@ -1104,7 +1511,11 @@ function tryJump() {
         ? HEXFALL_TUNING.jumpVelocity
         : currentMode === 'koth'
           ? KOTH_TUNING.jumpVelocity
-          : TAG_TUNING.jumpVelocity;
+          : currentMode === 'sumo'
+            ? SUMO_TUNING.jumpVelocity
+            : currentMode === 'redlight'
+              ? REDLIGHT_TUNING.jumpVelocity
+              : TAG_TUNING.jumpVelocity;
     local.vy = (zeroG ? 6.5 : baseJump) * (admin.jumpMult || 1) * (activeVariant?.jumpMult || 1);
     local.grounded = false;
     coyoteTimer = 0;
@@ -1125,7 +1536,8 @@ function fireBlaster() {
 
 function triggerPulse() {
   const now = performance.now();
-  if (now - local.lastPulseMs < KOTH_TUNING.pulseCooldownMs || !ws || ws.readyState !== 1) return;
+  const cd = currentMode === 'sumo' ? SUMO_TUNING.pulseCooldownMs : KOTH_TUNING.pulseCooldownMs;
+  if (now - local.lastPulseMs < cd || !ws || ws.readyState !== 1) return;
   local.lastPulseMs = now;
   ws.send(JSON.stringify({ type: 'pulse' }));
 }
@@ -1321,6 +1733,36 @@ function stepLocalPhysics(rawDt) {
       const accel = (keys.KeyW || keys.ArrowUp || (joy.active && joy.y < -0.2)) ? 1 : ((keys.KeyS || keys.ArrowDown || (joy.active && joy.y > 0.2)) ? -0.6 : 0);
       const steer = ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) - ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - (joy.active ? joy.x : 0);
 
+      // Mario Kart Drift & Mini-Turbo (Hold Shift while steering!)
+      const wantDrift = Boolean(keys.ShiftLeft || keys.ShiftRight);
+      if (wantDrift && local.speed > 14 && Math.abs(steer) > 0.15) {
+        if (local.driftDir === 0) local.driftDir = Math.sign(steer);
+        local.driftTimer += dt;
+        const prevTier = local.driftTier;
+        if (local.driftTimer >= 2.0) local.driftTier = 3;
+        else if (local.driftTimer >= 1.2) local.driftTier = 2;
+        else if (local.driftTimer >= 0.5) local.driftTier = 1;
+        if (local.driftTier > prevTier) {
+          sfx.driftSpark(local.driftTier);
+          const sparkColors = [0x38bdf8, 0x38bdf8, 0xf97316, 0xc084fc];
+          world.spawnBurst(local.x, 0.5, local.z, sparkColors[local.driftTier], 10);
+        }
+      } else {
+        if (local.driftTier > 0) {
+          const boostBonus = [0, 8, 13, 19][local.driftTier];
+          const boostDur = [0, 900, 1500, 2200][local.driftTier];
+          local.speed = Math.min(KART_TUNING.padBoostSpeed + 7, local.speed + boostBonus);
+          local.speedBoostUntil = Math.max(local.speedBoostUntil, now + boostDur);
+          local.boostEnergy = Math.min(1, local.boostEnergy + 0.25 * local.driftTier);
+          sfx.boost();
+          const tierNames = ['', '💙 MINI-TURBO!', '🧡 SUPER MINI-TURBO!', '💜 ULTRA MINI-TURBO!!'];
+          showBanner(tierNames[local.driftTier], 900);
+        }
+        local.driftTimer = 0;
+        local.driftDir = 0;
+        local.driftTier = 0;
+      }
+
       const maxSpeed = isStar
         ? KART_TUNING.padBoostSpeed + 6
         : isShroom
@@ -1332,14 +1774,15 @@ function stepLocalPhysics(rawDt) {
       local.speed *= Math.pow(0.28, dt);
       local.speed = Math.max(-14, Math.min(maxSpeed, local.speed));
 
-      const turnRate = KART_TUNING.turnRate * (local.speed >= 0 ? 1 : -1) * ((admin.iceFloor || activeVariant?.iceFloor) ? 1.32 : 1);
+      const driftTurnBonus = local.driftDir !== 0 ? 1.28 : 1;
+      const turnRate = KART_TUNING.turnRate * (local.speed >= 0 ? 1 : -1) * ((admin.iceFloor || activeVariant?.iceFloor) ? 1.32 : 1) * driftTurnBonus;
       local.yaw += steer * turnRate * dt;
     }
 
-    if (admin.iceFloor || activeVariant?.iceFloor) {
+    if (admin.iceFloor || activeVariant?.iceFloor || local.driftDir !== 0) {
       const targetVx = Math.sin(local.yaw) * local.speed;
       const targetVz = Math.cos(local.yaw) * local.speed;
-      const slipBlend = 1 - Math.exp(-3.4 * dt);
+      const slipBlend = 1 - Math.exp(-(local.driftDir !== 0 ? 5.2 : 3.4) * dt);
       local.vx += (targetVx - local.vx) * slipBlend;
       local.vz += (targetVz - local.vz) * slipBlend;
       local.x += local.vx * dt;
@@ -1685,6 +2128,115 @@ function stepLocalPhysics(rawDt) {
         world.spawnBurst(jp.x, 0.5, jp.z, 0xfacc15, 10);
       }
     }
+  } else if (currentMode === 'sumo') {
+    if (local.eliminated) return;
+    const orbBoost = now < local.speedBoostUntil ? 1.35 : 1.0;
+    const spd = SUMO_TUNING.moveSpeed * (local.boosting ? SUMO_TUNING.boostMult : 1.0) * orbBoost;
+    local.x += (ix * spd + local.vx) * dt;
+    local.z += (iz * spd + local.vz) * dt;
+    local.vx *= Math.pow(0.08, dt);
+    local.vz *= Math.pow(0.08, dt);
+    if (Math.hypot(ix, iz) > 0.1) local.yaw = Math.atan2(ix, iz);
+
+    // Extra bouncy Sumo player-to-player collisions!
+    for (const [id, av] of avatars) {
+      if (id === myId || !av.root.visible) continue;
+      const dx = local.x - av.root.position.x;
+      const dz = local.z - av.root.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.001 && dist < 1.55 && Math.abs(local.y - av.root.position.y) < 1.8) {
+        const nx = dx / dist;
+        const nz = dz / dist;
+        local.x += nx * (1.55 - dist);
+        local.z += nz * (1.55 - dist);
+        local.vx += nx * 12;
+        local.vz += nz * 12;
+        sfx.sumoBump();
+      }
+    }
+
+    // Power-up orbs on Sumo ring
+    for (const orb of SUMO_MAP.orbs) {
+      const cdKey = `sumo_orb_${orb.id}`;
+      if (now > (local.pickupCooldowns.get(cdKey) || 0) && Math.hypot(local.x - orb.x, local.z - orb.z) < 2.2) {
+        local.pickupCooldowns.set(cdKey, now + 9000);
+        local.speedBoostUntil = now + 4500;
+        local.boostEnergy = 1.0;
+        sfx.coin();
+        world.spawnBurst(orb.x, 1.0, orb.z, orb.type === 'heavy' ? 0xf97316 : 0x38bdf8, 16);
+        showBanner(orb.type === 'heavy' ? '🥋 HEAVYWEIGHT POWER!' : '⚡ SUMO TURBO!', 900);
+      }
+    }
+
+    local.vy -= SUMO_TUNING.gravity * gravMult * dt;
+    if (gravMult === 0) local.vy *= Math.pow(0.45, dt);
+    local.y = Math.min(28, local.y + local.vy * dt);
+
+    const onRing = Math.hypot(local.x, local.z) <= sumoRadius + 0.55;
+    if (onRing && local.y <= 0 && local.y >= -1.2 && local.vy <= 0) {
+      local.y = 0;
+      local.vy = 0;
+      local.grounded = true;
+      coyoteTimer = 0.12;
+    } else {
+      local.grounded = false;
+      coyoteTimer = Math.max(0, coyoteTimer - dt);
+    }
+  } else if (currentMode === 'redlight') {
+    const spd = REDLIGHT_TUNING.moveSpeed * (local.boosting ? REDLIGHT_TUNING.boostMult : 1.0);
+    const prevY = local.y;
+    local.x += ix * spd * dt;
+    local.z += iz * spd * dt;
+    if (Math.hypot(ix, iz) > 0.1) local.yaw = Math.atan2(ix, iz);
+
+    local.x = Math.max(-REDLIGHT_MAP.width / 2 + 1, Math.min(REDLIGHT_MAP.width / 2 - 1, local.x));
+    local.z = Math.max(REDLIGHT_MAP.finishZ - 4, Math.min(REDLIGHT_MAP.startZ + 4, local.z));
+
+    // Cover block collisions
+    let floorY = resolveBoxCollisions(
+      REDLIGHT_MAP.obstacles.map((o) => ({ x: o.x, y: o.h / 2, z: o.z, w: o.w, h: o.h, d: o.d })),
+      prevY,
+      0.7
+    );
+    local.vy -= REDLIGHT_TUNING.gravity * gravMult * dt;
+    if (gravMult === 0) local.vy *= Math.pow(0.45, dt);
+    local.y = Math.min(22, local.y + local.vy * dt);
+    if (local.y <= floorY) {
+      local.y = floorY;
+      local.vy = 0;
+      local.grounded = true;
+      coyoteTimer = 0.1;
+    } else {
+      local.grounded = false;
+      coyoteTimer = Math.max(0, coyoteTimer - dt);
+    }
+  }
+
+  // Host Admin Continuous Chaos: Earthquake, Magnet & Floor is Lava!
+  if (admin.earthquake) {
+    cameraShake = Math.max(cameraShake, 0.25);
+    if (local.grounded && Math.random() < dt * 2.4) {
+      local.vy = 9 + Math.random() * 5;
+      local.grounded = false;
+    }
+  }
+  if (admin.floorLava && local.y <= 0.12 && currentMode !== 'kart') {
+    local.vy = 16;
+    local.grounded = false;
+    sfx.bounce();
+    world.spawnBurst(local.x, 0.2, local.z, 0xf97316, 8);
+  }
+  if (admin.magnet && currentRoom && currentRoom.hostId !== myId) {
+    const hostAv = avatars.get(currentRoom.hostId);
+    if (hostAv) {
+      const dx = hostAv.root.position.x - local.x;
+      const dz = hostAv.root.position.z - local.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 2.4) {
+        local.x += (dx / dist) * 14 * dt;
+        local.z += (dz / dist) * 14 * dt;
+      }
+    }
   }
 }
 
@@ -1699,6 +2251,12 @@ const camTarget = new THREE.Vector3();
 const camDesired = new THREE.Vector3();
 
 function updateCamera(dt, nowSec) {
+  if (phase === 'intermission' || phase === 'finished') {
+    // 3D Interactive Victory Podium Camera!
+    camera.position.set(Math.sin(nowSec * 0.45) * 4.5, 5.6, 12.5);
+    camera.lookAt(0, 3.2, 0);
+    return;
+  }
   if (phase === 'lobby') {
     camera.position.set(Math.cos(nowSec * 0.25) * 34, 18, Math.sin(nowSec * 0.25) * 34);
     camera.lookAt(0, 2, 0);
@@ -1706,35 +2264,60 @@ function updateCamera(dt, nowSec) {
   }
 
   const camSmooth = 1 - Math.exp(-8 * dt);
-  if (currentMode === 'kart') {
+  if (local.eliminated && (currentMode === 'hexfall' || currentMode === 'sumo' || currentMode === 'tag')) {
+    // Spectator Follow-Cam!
+    let targetAv = spectateTargetId ? avatars.get(spectateTargetId) : null;
+    if (!targetAv || !targetAv.root.visible) {
+      for (const [id, av] of avatars) {
+        if (id !== myId && av.root.visible) { targetAv = av; spectateTargetId = id; break; }
+      }
+    }
+    if (targetAv) {
+      camDesired.set(targetAv.root.position.x, targetAv.root.position.y + 16, targetAv.root.position.z + 16);
+      camTarget.set(targetAv.root.position.x, targetAv.root.position.y + 1, targetAv.root.position.z);
+      camera.position.lerp(camDesired, camSmooth);
+      camera.lookAt(camTarget);
+    } else {
+      camera.position.set(Math.cos(nowSec * 0.3) * 26, 20, Math.sin(nowSec * 0.3) * 26);
+      camera.lookAt(0, 6, 0);
+    }
+  } else if (currentMode === 'kart') {
     const backX = local.x - Math.sin(local.yaw) * 12.0;
     const backZ = local.z - Math.cos(local.yaw) * 12.0;
     camDesired.set(backX, local.y + 6.0, backZ);
     camTarget.set(local.x + Math.sin(local.yaw) * 7, local.y + 1.5, local.z + Math.cos(local.yaw) * 7);
     camera.position.lerp(camDesired, camSmooth);
     camera.lookAt(camTarget);
-    camera.fov += ((local.boosting ? 74 : 62) - camera.fov) * (1 - Math.exp(-6 * dt));
+    const fastFov = (local.boosting || performance.now() < local.speedBoostUntil || performance.now() < local.starUntil) ? 75 : 62;
+    camera.fov += (fastFov - camera.fov) * (1 - Math.exp(-6 * dt));
     camera.updateProjectionMatrix();
-  } else if (currentMode === 'parkour') {
+  } else if (currentMode === 'parkour' || currentMode === 'redlight') {
     camDesired.set(local.x * 0.65, local.y + 9.5, local.z + 14.5);
-    camTarget.set(local.x, local.y + 1.5, local.z - 5);
+    camTarget.set(local.x, local.y + 1.5, local.z - 6);
     camera.position.lerp(camDesired, camSmooth);
     camera.lookAt(camTarget);
-  } else if (currentMode === 'hexfall' && local.eliminated) {
-    camera.position.set(Math.cos(nowSec * 0.3) * 26, 20, Math.sin(nowSec * 0.3) * 26);
-    camera.lookAt(0, 6, 0);
   } else {
     camDesired.set(local.x, local.y + 18, local.z + 18);
     camTarget.set(local.x, local.y + 0.5, local.z);
     camera.position.lerp(camDesired, camSmooth);
     camera.lookAt(camTarget);
   }
+
+  // Apply subtle arcade camera shake!
+  if (cameraShake > 0.01) {
+    camera.position.x += (Math.random() - 0.5) * cameraShake;
+    camera.position.y += (Math.random() - 0.5) * cameraShake;
+    cameraShake = Math.max(0, cameraShake - dt * 2.2);
+  }
 }
 
-// --- MAIN LOOP (Native 60Hz & 120Hz ProMotion) ---
+// --- MAIN LOOP (Native 60Hz & 120Hz ProMotion + Adaptive DPR) ---
 let prevMs = performance.now();
 let fpsFrames = 0;
 let fpsLastMs = performance.now();
+let lowFpsStreak = 0;
+let trailEmitAccum = 0;
+const tmpTrailCol = new THREE.Color();
 
 function animate(nowMs) {
   requestAnimationFrame(animate);
@@ -1742,11 +2325,21 @@ function animate(nowMs) {
   prevMs = nowMs;
   const nowSec = nowMs / 1000;
 
-  // Live FPS readout (60Hz / 120Hz)
+  // Live FPS readout + Adaptive Pixel Ratio for silky 120Hz/60Hz on iPads!
   fpsFrames += 1;
   if (nowMs - fpsLastMs >= 600) {
     const fps = Math.round((fpsFrames * 1000) / (nowMs - fpsLastMs));
     if (hudFps) hudFps.textContent = `${fps} FPS`;
+    if (fps < 48 && currentPixelRatio > 1.0) {
+      lowFpsStreak += 1;
+      if (lowFpsStreak >= 3) {
+        currentPixelRatio = Math.max(1.0, currentPixelRatio - 0.25);
+        renderer.setPixelRatio(currentPixelRatio);
+        lowFpsStreak = 0;
+      }
+    } else {
+      lowFpsStreak = 0;
+    }
     fpsFrames = 0;
     fpsLastMs = nowMs;
   }
@@ -1755,8 +2348,16 @@ function animate(nowMs) {
   world.update(dt, phase === 'playing' ? serverTime : nowSec, {
     hexBroken,
     activeHill,
+    sumoRadius,
+    lightState,
     sweeperSpeedMult: activeVariant?.sweeperSpeedMult || 1
   });
+
+  // Boost Speed-Lines Juice!
+  if (fxSpeedlines) {
+    const showLines = phase === 'playing' && (local.boosting || nowMs < local.speedBoostUntil || nowMs < local.starUntil || local.driftTier >= 2);
+    fxSpeedlines.classList.toggle('active', showLines);
+  }
 
   // Disco Party Mode rainbow sky & lighting!
   if (admin.discoMode && scene.background && scene.background.setHSL) {
@@ -1773,32 +2374,105 @@ function animate(nowMs) {
   const isGiantKing = currentMode === 'koth' && activeVariant?.subMode === 'giant_king';
   const scaleSmooth = 1 - Math.exp(-9 * dt);
   const myAv = avatars.get(myId);
-  if (myAv) {
-    myAv.root.position.set(local.x, local.y, local.z);
-    myAv.root.rotation.y = local.yaw;
-    let myTargetScale = baseScale;
-    if (isJuggernaut) myTargetScale *= local.isIt ? 2.15 : 0.68;
-    else if (isGiantKing && local.onHill) myTargetScale *= 2.0;
-    const ns = myAv.root.scale.x + (myTargetScale - myAv.root.scale.x) * scaleSmooth;
-    myAv.root.scale.setScalar(ns);
-    myAv.itRing.rotation.z = nowSec * 3;
+
+  if (phase !== 'intermission' && phase !== 'finished') {
+    if (myAv) {
+      myAv.root.position.set(local.x, local.y, local.z);
+      myAv.root.rotation.y = local.yaw;
+      let myTargetScale = baseScale;
+      if (isJuggernaut) myTargetScale *= local.isIt ? 2.15 : 0.68;
+      else if (isGiantKing && local.onHill) myTargetScale *= 2.0;
+      const ns = myAv.root.scale.x + (myTargetScale - myAv.root.scale.x) * scaleSmooth;
+      myAv.root.scale.setScalar(ns);
+      myAv.itRing.rotation.z = nowSec * 3;
+      if (myAv.itOuterRing) myAv.itOuterRing.rotation.z = -nowSec * 2.2;
+      if (myAv.updateVisual) {
+        const spd = currentMode === 'kart' ? Math.abs(local.speed) : Math.hypot(local.vx, local.vz);
+        myAv.updateVisual(dt, spd, local.grounded, local.driftTier);
+      }
+      if (myAv.setStatusFX) {
+        myAv.setStatusFX({
+          hotPotato: currentMode === 'tag' && activeVariant?.subMode === 'hotpotato' && local.isIt,
+          onHill: currentMode === 'koth' && local.onHill,
+          boosted: local.boosting || nowMs < local.speedBoostUntil,
+          superStar: nowMs < local.starUntil,
+          tripleShot: currentMode === 'dodgeball' && nowMs < local.tripleShotUntil,
+          nowSec
+        });
+      }
+      // Emit stylized trail sparkles when moving!
+      if (myAv.trailType && myAv.trailType !== 'none' && phase === 'playing') {
+        trailEmitAccum += dt;
+        if (trailEmitAccum >= 0.065) {
+          trailEmitAccum = 0;
+          const c = myAv.getTrailColor(nowSec, tmpTrailCol);
+          if (c) world.spawnTrailSpark(local.x, local.y, local.z, c.getHex());
+        }
+      }
+    }
+
+    // Smooth frame-rate-independent interpolation (works identically at 60Hz & 120Hz)
+    const remoteSmooth = 1 - Math.exp(-13 * dt);
+    for (const [id, target] of remoteTargets) {
+      const av = avatars.get(id);
+      if (!av) continue;
+      const prevRx = av.root.position.x;
+      const prevRz = av.root.position.z;
+      av.root.position.x += (target.x - av.root.position.x) * remoteSmooth;
+      av.root.position.y += (target.y - av.root.position.y) * remoteSmooth;
+      av.root.position.z += (target.z - av.root.position.z) * remoteSmooth;
+      av.root.rotation.y = lerpAngle(av.root.rotation.y, target.yaw, remoteSmooth);
+      let rTargetScale = baseScale;
+      if (isJuggernaut) rTargetScale *= target.isIt ? 2.15 : 0.68;
+      else if (isGiantKing && target.onHill) rTargetScale *= 2.0;
+      const ns = av.root.scale.x + (rTargetScale - av.root.scale.x) * scaleSmooth;
+      av.root.scale.setScalar(ns);
+      av.itRing.rotation.z = nowSec * 3;
+      if (av.itOuterRing) av.itOuterRing.rotation.z = -nowSec * 2.2;
+      if (av.updateVisual) {
+        const rSpd = Math.hypot(av.root.position.x - prevRx, av.root.position.z - prevRz) / Math.max(dt, 0.001);
+        av.updateVisual(dt, rSpd, av.root.position.y <= 0.15, 0);
+      }
+      if (av.setStatusFX) {
+        av.setStatusFX({
+          hotPotato: currentMode === 'tag' && activeVariant?.subMode === 'hotpotato' && target.isIt,
+          onHill: currentMode === 'koth' && target.onHill,
+          nowSec
+        });
+      }
+    }
+  } else {
+    // Animate podium winners celebrating!
+    for (const av of avatars.values()) {
+      if (av.root.visible && av.updateVisual) {
+        av.root.rotation.y = Math.sin(nowSec * 1.6) * 0.35;
+        av.updateVisual(dt, 8, false, 0);
+      }
+    }
   }
 
-  // Smooth frame-rate-independent interpolation (works identically at 60Hz & 120Hz)
-  const remoteSmooth = 1 - Math.exp(-13 * dt);
-  for (const [id, target] of remoteTargets) {
-    const av = avatars.get(id);
-    if (!av) continue;
-    av.root.position.x += (target.x - av.root.position.x) * remoteSmooth;
-    av.root.position.y += (target.y - av.root.position.y) * remoteSmooth;
-    av.root.position.z += (target.z - av.root.position.z) * remoteSmooth;
-    av.root.rotation.y = lerpAngle(av.root.rotation.y, target.yaw, remoteSmooth);
-    let rTargetScale = baseScale;
-    if (isJuggernaut) rTargetScale *= target.isIt ? 2.15 : 0.68;
-    else if (isGiantKing && target.onHill) rTargetScale *= 2.0;
-    const ns = av.root.scale.x + (rTargetScale - av.root.scale.x) * scaleSmooth;
-    av.root.scale.setScalar(ns);
-    av.itRing.rotation.z = nowSec * 3;
+  // 3D Tag Danger Arrow orbiting player pointing straight at the nearest IT tagger!
+  if (phase === 'playing' && currentMode === 'tag' && !local.isIt && !local.eliminated) {
+    let nearestIt = null;
+    let bestD = Infinity;
+    for (const p of lastSnapshotPlayers) {
+      if (!p.isIt || p.eliminated || p.id === myId) continue;
+      const d = Math.hypot(p.x - local.x, p.z - local.z);
+      if (d < bestD) { bestD = d; nearestIt = p; }
+    }
+    if (nearestIt) {
+      tagDangerArrow.visible = true;
+      tagDangerArrow.position.set(local.x, local.y, local.z);
+      tagDangerArrow.rotation.y = Math.atan2(nearestIt.x - local.x, nearestIt.z - local.z);
+      const urgent = bestD < 11;
+      const pulse = 1 + Math.sin(nowSec * (urgent ? 14 : 6)) * (urgent ? 0.28 : 0.12);
+      tagDangerArrow.scale.setScalar(pulse);
+      arrowMat.color.setHex(urgent ? 0xff2222 : 0xf97316);
+    } else {
+      tagDangerArrow.visible = false;
+    }
+  } else {
+    tagDangerArrow.visible = false;
   }
 
   // Send state to server at 60Hz (16ms)
