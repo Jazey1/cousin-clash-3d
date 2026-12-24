@@ -1446,14 +1446,26 @@ function updateHudStatus() {
   let txt = '';
   if (currentMode === 'tag') {
     const buff = now < local.speedBoostUntil ? ' ⚡TURBO!' : '';
-    const ptsRate = activeTwist === 'double_pts' ? '+30 PTS/s' : '+15 PTS/s';
+    const twistMult = activeTwist === 'double_pts' ? 2 : 1;
+    let nearestItDist = Infinity;
+    if (!local.isIt && !local.frozen && !local.eliminated) {
+      for (const p of lastSnapshotPlayers) {
+        if (!p.isIt || p.eliminated || p.id === myId) continue;
+        const d = Math.hypot(p.x - local.x, p.z - local.z);
+        if (d < nearestItDist) nearestItDist = d;
+      }
+    }
+    const baseRate = nearestItDist <= 6.5 ? 30 : (nearestItDist <= 12 ? 25 : 15);
+    const ptsLabel = nearestItDist <= 6.5
+      ? `🔥 DANGER BONUS +${baseRate * twistMult} PTS/s`
+      : (nearestItDist <= 12 ? `⚡ CLOSE CALL +${baseRate * twistMult} PTS/s` : `+${baseRate * twistMult} PTS/s`);
     const sub = activeVariant?.subMode;
     if (local.frozen) txt = '🧊 YOU ARE FROZEN! WAIT FOR A TEAMMATE!';
-    else if (sub === 'virus') txt = (local.isIt ? '🦠 INFECT SURVIVORS!' : `🏃 SURVIVE THE HORDE! (${ptsRate})`) + buff;
-    else if (sub === 'freeze') txt = (local.isIt ? '❄️ FREEZE EVERYONE!' : `🏃 DODGE FREEZER · RESCUE TEAMMATES! (${ptsRate})`) + buff;
-    else if (sub === 'vampire') txt = (local.isIt ? '🧛 STEAL 50 PTS ON TAG!' : `🏃 AVOID THE VAMPIRE! (${ptsRate})`) + buff;
-    else if (sub === 'hotpotato' && potatoTimer !== null) txt = (local.isIt ? `💣 PASS THE BOMB! (${potatoTimer}s)` : `💣 STAY SAFE (${ptsRate}) · BOMB: ${potatoTimer}s`) + buff;
-    else txt = (local.isIt ? '🔥 YOU ARE IT! TAG SOMEONE!' : `🏃 STAY UNTAGGED! (${ptsRate})`) + buff;
+    else if (sub === 'virus') txt = (local.isIt ? '🦠 INFECT SURVIVORS!' : `🏃 SURVIVE THE HORDE! (${ptsLabel})`) + buff;
+    else if (sub === 'freeze') txt = (local.isIt ? '❄️ FREEZE EVERYONE!' : `🏃 DODGE FREEZER · RESCUE TEAMMATES! (${ptsLabel})`) + buff;
+    else if (sub === 'vampire') txt = (local.isIt ? '🧛 STEAL 50 PTS ON TAG!' : `🏃 AVOID THE VAMPIRE! (${ptsLabel})`) + buff;
+    else if (sub === 'hotpotato' && potatoTimer !== null) txt = (local.isIt ? `💣 PASS THE BOMB! (${potatoTimer}s)` : `💣 STAY SAFE (${ptsLabel}) · BOMB: ${potatoTimer}s`) + buff;
+    else txt = (local.isIt ? '🔥 YOU ARE IT! TAG SOMEONE!' : `🏃 STAY UNTAGGED! (${ptsLabel})`) + buff;
   } else if (currentMode === 'kart') {
     const driftTxt = local.driftTier > 0 ? [' ', ' · 💙 DRIFT!', ' · 🧡 SUPER DRIFT!', ' · 💜 ULTRA DRIFT!'][local.driftTier] : '';
     txt = local.finished ? '🏆 FINISHED!' : `🏁 LAP ${local.lap} / ${MINIGAMES.kart.laps}${driftTxt}`;

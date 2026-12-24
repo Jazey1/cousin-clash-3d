@@ -1146,10 +1146,19 @@ function tickRoom(room, dt) {
 
     if (now - room.lastScoreTick >= 1000) {
       room.lastScoreTick = now;
+      const activeTaggers = aliveList.filter((t) => t.isIt);
       for (const p of aliveList) {
         if (!p.isIt && !p.frozen) {
-          p.roundScore += 15 * twistPts;
-          p.score += 15 * twistPts;
+          let nearestDist = Infinity;
+          for (const t of activeTaggers) {
+            const d = Math.hypot(p.x - t.x, p.z - t.z);
+            if (d < nearestDist) nearestDist = d;
+          }
+          // Reward risky plays: closer to IT = bigger survival payout!
+          const basePts = nearestDist <= 6.5 ? 30 : (nearestDist <= 12 ? 25 : 15);
+          const earned = basePts * twistPts;
+          p.roundScore += earned;
+          p.score += earned;
         }
       }
     }
