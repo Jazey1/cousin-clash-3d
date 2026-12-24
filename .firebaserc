@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "dependable-striker-ctpdm",
+    "production": "dependable-striker-ctpdm"
+  }
+}

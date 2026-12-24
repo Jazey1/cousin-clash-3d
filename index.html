@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cousin Clash 3D — Multiplayer Minigame Party</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- LANDING / LOBBY OVERLAY -->
+  <div id="lobby-overlay" class="overlay">
+    <div class="card lobby-card">
+      <div class="logo-block">
+        <div class="logo-badge">6 MINIGAMES IN 1</div>
+        <h1>COUSIN CLASH <span>3D</span></h1>
+        <p class="subtitle">Tag · Hockenheim Kart · Parkour · Dodgeball · Hex-Fall · King of the Hill</p>
+      </div>
+
+      <!-- STEP 1: Join or Create -->
+      <div id="setup-panel">
+        <div class="form-group">
+          <label for="player-name">Your Nickname</label>
+          <input id="player-name" type="text" maxlength="14" placeholder="Enter your name..." autocomplete="off" />
+        </div>
+
+        <div class="customize-row">
+          <div class="form-group">
+            <label>Color</label>
+            <div id="color-picker" class="swatch-row"></div>
+          </div>
+          <div class="form-group">
+            <label>Hat</label>
+            <div id="hat-picker" class="hat-row"></div>
+          </div>
+        </div>
+
+        <div class="action-split">
+          <button id="btn-create-room" class="btn btn-primary btn-lg">
+            Create Party Room
+          </button>
+        </div>
+
+        <div class="divider"><span>OR JOIN A COUSIN</span></div>
+
+        <div class="join-row">
+          <input id="room-code-input" type="text" maxlength="4" placeholder="ROOM CODE" autocomplete="off" />
+          <button id="btn-join-room" class="btn btn-secondary">Join</button>
+        </div>
+
+        <div id="lobby-error" class="error-banner hidden"></div>
+      </div>
+
+      <!-- STEP 2: Waiting Room -->
+      <div id="room-panel" class="hidden">
+        <div class="room-header">
+          <div>
+            <div class="room-label">ROOM CODE</div>
+            <div id="display-room-code" class="room-code-big">----</div>
+          </div>
+          <button id="btn-copy-link" class="btn btn-outline btn-sm">Copy Invite Link</button>
+        </div>
+
+        <div class="players-section">
+          <div class="section-title">Players (<span id="player-count">1</span>/8)</div>
+          <div id="player-list" class="player-list"></div>
+        </div>
+
+        <div id="host-controls" class="host-controls hidden">
+          <div class="control-row">
+            <label>Pick a Game</label>
+            <div id="mode-picker" class="mode-picker">
+              <button type="button" class="mode-chip active" data-mode="party">🎉 Party Mix (All 6!)</button>
+              <button type="button" class="mode-chip" data-mode="tag">🔥 Arena Tag</button>
+              <button type="button" class="mode-chip" data-mode="kart">🏎️ Hockenheim GP</button>
+              <button type="button" class="mode-chip" data-mode="parkour">🏃 Sky Parkour</button>
+              <button type="button" class="mode-chip" data-mode="dodgeball">💥 Dodgeball</button>
+              <button type="button" class="mode-chip" data-mode="hexfall">⬡ Hex-Fall</button>
+              <button type="button" class="mode-chip" data-mode="koth">👑 King of Hill</button>
+            </div>
+          </div>
+          <div class="control-row">
+            <label for="variant-select">Map & Mode (10 Per Game!)</label>
+            <select id="variant-select">
+              <option value="random">🎲 Random Map & Mode</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <label for="bot-count">AI Bots (Alongside Real Players)</label>
+            <select id="bot-count">
+              <option value="0">0 Bots (Humans Only)</option>
+              <option value="3">3 Bots</option>
+              <option value="6" selected>6 Bots (Default)</option>
+              <option value="12">12 Bots</option>
+              <option value="25">25 Bots</option>
+              <option value="50">50 Bots (Chaos!)</option>
+            </select>
+          </div>
+          <button id="btn-start-game" class="btn btn-primary btn-lg full-width">
+            Start Game!
+          </button>
+        </div>
+
+        <div id="guest-waiting" class="guest-waiting hidden">
+          Waiting for the host to pick a game and start...
+        </div>
+
+        <button id="btn-leave-room" class="btn btn-ghost btn-sm full-width">Leave Room</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-pill game-pill">
+        <span id="hud-game-icon">🎮</span>
+        <div>
+          <div id="hud-game-title" class="hud-title">MINIGAME</div>
+          <div id="hud-game-sub" class="hud-sub">Round 1/6</div>
+        </div>
+      </div>
+
+      <div class="hud-pill timer-pill">
+        <div id="hud-timer" class="timer-val">45</div>
+      </div>
+
+      <div class="hud-pill room-pill">
+        <span id="hud-fps" class="room-pill-label">60 FPS</span>
+        <span class="room-pill-label">ROOM</span>
+        <strong id="hud-room-code">----</strong>
+        <button id="btn-admin" class="icon-btn admin-btn hidden" title="Host Admin Controls">⚡</button>
+        <button id="btn-switch-game" class="icon-btn hidden" title="Switch Game">🎮</button>
+        <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
+      </div>
+    </div>
+
+    <!-- Host Admin Chaos Panel -->
+    <div id="admin-panel" class="admin-panel hidden">
+      <div class="admin-header">
+        <span>⚡ HOST ADMIN</span>
+        <button id="btn-admin-close" class="icon-btn">✕</button>
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-label">GRAVITY</div>
+        <div class="admin-row">
+          <button class="adm-chip" data-set="gravityMult" data-val="0">Zero-G</button>
+          <button class="adm-chip" data-set="gravityMult" data-val="0.3">Moon</button>
+          <button class="adm-chip active" data-set="gravityMult" data-val="1">Normal</button>
+          <button class="adm-chip" data-set="gravityMult" data-val="2.2">Heavy</button>
+        </div>
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-label">SPEED</div>
+        <div class="admin-row">
+          <button class="adm-chip" data-set="speedMult" data-val="0.4">Slow-Mo</button>
+          <button class="adm-chip active" data-set="speedMult" data-val="1">1x</button>
+          <button class="adm-chip" data-set="speedMult" data-val="1.8">Turbo</button>
+          <button class="adm-chip" data-set="speedMult" data-val="3.0">3x Chaos</button>
+        </div>
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-label">PLAYER SIZE</div>
+        <div class="admin-row">
+          <button class="adm-chip" data-set="sizeMult" data-val="0.5">Tiny</button>
+          <button class="adm-chip active" data-set="sizeMult" data-val="1">Normal</button>
+          <button class="adm-chip" data-set="sizeMult" data-val="2.4">GIANT</button>
+        </div>
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-label">JUMP POWER</div>
+        <div class="admin-row">
+          <button class="adm-chip active" data-set="jumpMult" data-val="1">1x</button>
+          <button class="adm-chip" data-set="jumpMult" data-val="2">2x</button>
+          <button class="adm-chip" data-set="jumpMult" data-val="3.5">Mega</button>
+          <button id="adm-inf-boost" class="adm-chip">∞ Boost</button>
+        </div>
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-label">WORLD & TROLL MODES</div>
+        <div class="admin-grid">
+          <button id="adm-reverse" class="adm-chip">🔄 Reverse Others</button>
+          <button id="adm-disco" class="adm-chip">🪩 Disco Mode</button>
+          <button id="adm-airjump" class="adm-chip">🦘 Air Jump</button>
+          <button id="adm-ice" class="adm-chip">🧊 Ice Floor</button>
+          <button id="adm-invis" class="adm-chip">👻 Invisible Me</button>
+          <button class="adm-chip adm-accent" data-action="give_points">💰 +500 Pts</button>
+        </div>
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-label">BOT SWARM (<span id="admin-bot-count">0</span> / 300)</div>
+        <div class="admin-row">
+          <button class="adm-chip adm-accent" data-action="spawn_bots" data-val="10">+10</button>
+          <button class="adm-chip adm-accent" data-action="spawn_bots" data-val="50">+50</button>
+          <button class="adm-chip adm-danger" data-action="spawn_bots" data-val="100">+100 SWARM!</button>
+          <button class="adm-chip" data-action="clear_bots">Clear</button>
+        </div>
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-label">CHAOS ACTIONS</div>
+        <div class="admin-grid">
+          <button class="adm-chip adm-danger" data-action="mega_blast">💥 Mega Blast</button>
+          <button class="adm-chip adm-danger" data-action="chaos_rain">☄️ Chaos Rain</button>
+          <button class="adm-chip adm-accent" data-action="tp_all">🧲 TP All to Me</button>
+          <button class="adm-chip adm-accent" data-action="freeze_others">🥶 Freeze Others</button>
+          <button class="adm-chip adm-accent" data-action="give_powerup">⭐ Power-Up Me</button>
+          <button class="adm-chip" data-action="shuffle_it">🔥 Shuffle IT</button>
+          <button class="adm-chip" data-action="add_time">⏱️ +30s</button>
+          <button class="adm-chip" data-action="skip_round">⏭️ Next Game</button>
+          <button class="adm-chip" data-action="reset">🔄 Reset All</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Switch Game Popover (Host) -->
+    <div id="switch-game-menu" class="switch-game-menu hidden">
+      <div class="switch-title">Switch Minigame</div>
+      <button type="button" class="switch-opt" data-mode="party">🎉 Party Mix (All 6!)</button>
+      <button type="button" class="switch-opt" data-mode="tag">🔥 Arena Tag</button>
+      <button type="button" class="switch-opt" data-mode="kart">🏎️ Hockenheim GP</button>
+      <button type="button" class="switch-opt" data-mode="parkour">🏃 Sky Parkour</button>
+      <button type="button" class="switch-opt" data-mode="dodgeball">💥 Dodgeball</button>
+      <button type="button" class="switch-opt" data-mode="hexfall">⬡ Hex-Fall Survival</button>
+      <button type="button" class="switch-opt" data-mode="koth">👑 King of the Hill</button>
+    </div>
+
+    <!-- Live Leaderboard -->
+    <div id="hud-leaderboard" class="hud-leaderboard"></div>
+
+    <!-- Center Banner (Countdown / Tagged / Checkpoint / Lap) -->
+    <div id="center-banner" class="center-banner hidden"></div>
+
+    <!-- Bottom Status & Controls -->
+    <div class="hud-bottom">
+      <button id="kart-item-slot" class="kart-item-slot hidden" title="Use Item (E / Click)">
+        <span id="kart-item-icon">❓</span>
+        <span id="kart-item-name">NO ITEM</span>
+      </button>
+      <div id="hud-status" class="hud-status"></div>
+      <div class="boost-bar-wrap">
+        <div class="boost-label" id="boost-label">BOOST</div>
+        <div class="boost-track"><div id="boost-fill" class="boost-fill"></div></div>
+      </div>
+      <div id="hud-controls-hint" class="controls-hint">WASD Move · Space Jump · Shift Dash</div>
+    </div>
+
+    <!-- Touch Controls (Mobile/Tablet) -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div id="joystick-zone" class="joystick-zone">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-btn-action" class="touch-btn touch-btn-a">JUMP</button>
+        <button id="touch-btn-boost" class="touch-btn touch-btn-b">BOOST</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- INTERMISSION / PODIUM OVERLAY -->
+  <div id="podium-overlay" class="overlay hidden">
+    <div class="card podium-card">
+      <div id="podium-badge" class="logo-badge">ROUND COMPLETE</div>
+      <h2 id="podium-title">Round Standings</h2>
+      <div id="podium-list" class="podium-list"></div>
+      <div id="podium-footer" class="podium-footer">Next minigame starting soon...</div>
+      <div id="podium-actions" class="podium-actions hidden">
+        <button id="btn-play-again" class="btn btn-primary btn-lg">Play Again</button>
+        <button id="btn-back-lobby" class="btn btn-outline">Back to Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
