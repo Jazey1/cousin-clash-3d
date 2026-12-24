@@ -57,7 +57,7 @@ function makeNameSprite(name, isIt = false, team = null) {
 
   ctx.clearRect(0, 0, 256, 64);
   if (isIt) {
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.92)';
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.96)';
   } else if (team === 'red') {
     ctx.fillStyle = 'rgba(153, 27, 27, 0.84)';
   } else if (team === 'blue') {
@@ -67,25 +67,25 @@ function makeNameSprite(name, isIt = false, team = null) {
   }
 
   ctx.beginPath();
-  ctx.roundRect(16, 10, 224, 44, 22);
+  ctx.roundRect(10, 8, 236, 48, 24);
   ctx.fill();
 
-  ctx.strokeStyle = isIt ? '#fef08a' : (teamInfo ? teamInfo.border : 'rgba(255,255,255,0.35)');
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = isIt ? '#fde047' : (teamInfo ? teamInfo.border : 'rgba(255,255,255,0.35)');
+  ctx.lineWidth = isIt ? 4.5 : 3;
   ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 24px Fredoka, sans-serif';
+  ctx.font = isIt ? 'bold 23px Fredoka, sans-serif' : 'bold 24px Fredoka, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(isIt ? `🔥 ${name}` : name, 128, 33);
+  ctx.fillText(name, 128, 33, 212);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(3.4, 0.85, 1);
-  sprite.position.y = 2.95;
+  sprite.scale.set(isIt ? 4.15 : 3.4, isIt ? 1.04 : 0.85, 1);
+  sprite.position.y = isIt ? 3.05 : 2.95;
   return { sprite, canvas, ctx, tex, mat };
 }
 
@@ -712,16 +712,16 @@ export function createAvatar(player) {
   sumoBeltGroup.add(sumoStrap, sumoKnot);
   charGroup.add(sumoBeltGroup);
 
-  // "IT" Sub-Mode-Aware Aura Ring + Compact Spotlight Beacon
+  // "IT" Sub-Mode-Aware Danger Zone Ring + Tall Sky Beacon + Floating Overhead Hazard Marker
   const itRingMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
-  const itRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.5, 24), itRingMat);
+  const itRing = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.55, 28), itRingMat);
   itRing.rotation.x = -Math.PI / 2;
   itRing.position.y = 0.12;
   itRing.visible = false;
   root.add(itRing);
 
-  const itOuterRingMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.72 });
-  const itOuterRing = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), itOuterRingMat);
+  const itOuterRingMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.82 });
+  const itOuterRing = new THREE.Mesh(new THREE.RingGeometry(1.78, 2.15, 28), itOuterRingMat);
   itOuterRing.rotation.x = -Math.PI / 2;
   itOuterRing.position.y = 0.1;
   itOuterRing.visible = false;
@@ -730,14 +730,36 @@ export function createAvatar(player) {
   const itBeaconMat = new THREE.MeshBasicMaterial({
     color: 0xef4444,
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.34,
     side: THREE.DoubleSide,
     depthWrite: false
   });
-  const itBeacon = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.34, 4.2, 10, 1, true), itBeaconMat);
-  itBeacon.position.y = 2.6;
+  const itBeacon = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.72, 10.5, 12, 1, true), itBeaconMat);
+  itBeacon.position.y = 5.4;
   itBeacon.visible = false;
   root.add(itBeacon);
+
+  const itHazardMarker = new THREE.Group();
+  const itHazardMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xef4444,
+    emissiveIntensity: 1.4,
+    roughness: 0.15,
+    metalness: 0.2
+  });
+  const itHazardCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), itHazardMat);
+  itHazardCore.scale.set(0.95, 1.35, 0.95);
+  const itHazardRingMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.92
+  });
+  const itHazardRing = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.08, 8, 20), itHazardRingMat);
+  itHazardRing.rotation.x = Math.PI / 2;
+  itHazardMarker.add(itHazardCore, itHazardRing);
+  itHazardMarker.position.y = 4.05;
+  itHazardMarker.visible = false;
+  root.add(itHazardMarker);
 
   // Translucent glossy 3D Ice Block when frozen (fast MeshStandardMaterial — zero extra render pass!)
   const iceBlock = new THREE.Group();
@@ -803,12 +825,12 @@ export function createAvatar(player) {
   root.add(boostAura);
 
   const IT_STYLES = {
-    classic: { inner: 0xef4444, outer: 0xfacc15, beacon: 0xef4444, emissive: 0xef4444, showBeacon: true, prefix: '🔥 ' },
-    virus: { inner: 0x22c55e, outer: 0xa3e635, beacon: 0x22c55e, emissive: 0x16a34a, showBeacon: true, prefix: '🦠 ' },
-    freeze: { inner: 0x38bdf8, outer: 0xe0f2fe, beacon: 0x38bdf8, emissive: 0x0284c7, showBeacon: true, prefix: '❄️ ' },
-    hotpotato: { inner: 0xf97316, outer: 0xfacc15, beacon: 0xf97316, emissive: 0xea580c, showBeacon: false, prefix: '💣 ' },
-    vampire: { inner: 0xa855f7, outer: 0xdc2626, beacon: 0x9333ea, emissive: 0x7e22ce, showBeacon: true, prefix: '🧛 ' },
-    juggernaut: { inner: 0xdc2626, outer: 0xfacc15, beacon: 0xfacc15, emissive: 0xb91c1c, showBeacon: true, prefix: '👹 ' }
+    classic: { inner: 0xef4444, outer: 0xfacc15, beacon: 0xef4444, emissive: 0xef4444, showBeacon: true, prefix: '⚠️ IT · ' },
+    virus: { inner: 0x22c55e, outer: 0xa3e635, beacon: 0x22c55e, emissive: 0x16a34a, showBeacon: true, prefix: '🦠 IT · ' },
+    freeze: { inner: 0x38bdf8, outer: 0xe0f2fe, beacon: 0x38bdf8, emissive: 0x0284c7, showBeacon: true, prefix: '❄️ IT · ' },
+    hotpotato: { inner: 0xf97316, outer: 0xfacc15, beacon: 0xf97316, emissive: 0xea580c, showBeacon: true, prefix: '💣 BOMB · ' },
+    vampire: { inner: 0xa855f7, outer: 0xdc2626, beacon: 0x9333ea, emissive: 0x7e22ce, showBeacon: true, prefix: '🧛 IT · ' },
+    juggernaut: { inner: 0xdc2626, outer: 0xfacc15, beacon: 0xfacc15, emissive: 0xb91c1c, showBeacon: true, prefix: '👹 IT · ' }
   };
 
   // Floating Nameplate & Emote Bubble
@@ -900,11 +922,15 @@ export function createAvatar(player) {
       itRingMat.color.setHex(st.inner);
       itOuterRingMat.color.setHex(st.outer);
       itBeaconMat.color.setHex(st.beacon);
+      itHazardMat.color.setHex(st.inner);
+      itHazardMat.emissive.setHex(st.inner);
+      itHazardRingMat.color.setHex(st.outer);
       itRing.visible = nextIt;
       itOuterRing.visible = nextIt;
       itBeacon.visible = nextIt && st.showBeacon;
+      itHazardMarker.visible = nextIt && nextSub !== 'hotpotato';
       bodyMat.emissive.setHex(nextIt ? st.emissive : 0x000000);
-      bodyMat.emissiveIntensity = nextIt ? 0.55 : 0;
+      bodyMat.emissiveIntensity = nextIt ? 0.82 : 0;
       rebuildNameSprite(this);
     },
 
@@ -1061,6 +1087,21 @@ export function createAvatar(player) {
       // Subtle sumo belt pulse
       if (sumoBeltGroup.visible) {
         sumoMat.emissiveIntensity = 0.75 + 0.25 * Math.sin(animTime * 5);
+      }
+
+      // Unmistakable IT pulsing glow, danger-zone ring, and overhead hazard diamond
+      if (this.isItState) {
+        const pulse = 0.5 + 0.5 * Math.sin(animTime * 8);
+        bodyMat.emissiveIntensity = 0.68 + pulse * 0.34;
+        const ringScale = 0.96 + pulse * 0.14;
+        itOuterRing.scale.setScalar(ringScale);
+        itBeaconMat.opacity = 0.26 + pulse * 0.18;
+        if (itHazardMarker.visible) {
+          itHazardMarker.position.y = 4.05 + Math.sin(animTime * 6) * 0.22;
+          itHazardCore.rotation.y = animTime * 3.6;
+          itHazardRing.rotation.z = -animTime * 2.8;
+          itHazardMarker.scale.setScalar(0.95 + pulse * 0.18);
+        }
       }
     },
 

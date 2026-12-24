@@ -2080,6 +2080,94 @@ body.touch-left-handed .kart-pedal-row {
   }
 }
 
+/* TAG DANGER PROXIMITY GLOW & SCREEN-EDGE WARNING BADGES */
+.fx-tag-danger {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  background: radial-gradient(circle at center, rgba(239, 68, 68, 0) 56%, rgba(220, 38, 38, 0.42) 100%);
+  transition: opacity 0.16s ease-out;
+}
 
+.fx-tag-danger.active {
+  opacity: 1;
+  animation: tagDangerGlow 0.55s ease-in-out infinite alternate;
+}
 
+@keyframes tagDangerGlow {
+  from { opacity: 0.45; }
+  to { opacity: 0.95; }
+}
 
+.tag-danger-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  overflow: hidden;
+}
+
+.tag-danger-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(185, 28, 28, 0.94);
+  border: 2.5px solid #fde047;
+  color: #ffffff;
+  font-family: 'Fredoka', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.55), 0 0 0 2px rgba(15, 23, 42, 0.45);
+  will-change: transform;
+}
+
+.tag-danger-badge.urgent {
+  border-color: #ffffff;
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.9), 0 0 0 3px rgba(254, 240, 138, 0.7);
+  animation: tagBadgeUrgent 0.36s ease-in-out infinite alternate;
+}
+
+.tag-danger-badge[data-sub="virus"] {
+  background: rgba(21, 128, 61, 0.94);
+  border-color: #bef264;
+  box-shadow: 0 6px 20px rgba(34, 197, 94, 0.55);
+}
+
+.tag-danger-badge[data-sub="freeze"] {
+  background: rgba(3, 105, 161, 0.94);
+  border-color: #e0f2fe;
+  box-shadow: 0 6px 20px rgba(56, 189, 248, 0.55);
+}
+
+.tag-danger-badge[data-sub="hotpotato"] {
+  background: rgba(194, 65, 12, 0.95);
+  border-color: #fde047;
+  box-shadow: 0 6px 20px rgba(249, 115, 22, 0.6);
+}
+
+.tag-danger-badge[data-sub="vampire"] {
+  background: rgba(107, 33, 168, 0.95);
+  border-color: #f87171;
+  box-shadow: 0 6px 20px rgba(168, 85, 247, 0.6);
+}
+
+.tag-danger-arrow {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1;
+  color: #fde047;
+}
+
+@keyframes tagBadgeUrgent {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.28); }
+}

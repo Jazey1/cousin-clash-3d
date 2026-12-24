@@ -126,6 +126,8 @@ const kartPlaceBadge = document.getElementById('kart-place-badge');
 const twistBanner = document.getElementById('twist-banner');
 const fxSpeedlines = document.getElementById('fx-speedlines');
 const fxVignette = document.getElementById('fx-vignette');
+const fxTagDanger = document.getElementById('fx-tag-danger');
+const tagDangerLayer = document.getElementById('tag-danger-layer');
 const redlightBanner = document.getElementById('redlight-banner');
 const emoteBar = document.getElementById('emote-bar');
 const btnSpectateNext = document.getElementById('btn-spectate-next');
@@ -383,21 +385,128 @@ reticle.position.y = 0.08;
 reticle.visible = false;
 scene.add(reticle);
 
-// 3D Tag Danger Arrow orbiting player's feet pointing at the nearest IT tagger!
-const tagDangerArrow = new THREE.Group();
-const arrowMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide });
-const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.05, 4), arrowMat);
-arrowTip.rotation.x = Math.PI / 2;
-arrowTip.position.set(0, 0.35, 2.35);
-const arrowGlow = new THREE.Mesh(
-  new THREE.RingGeometry(0.3, 0.55, 16),
-  new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
-);
-arrowGlow.rotation.x = -Math.PI / 2;
-arrowGlow.position.set(0, 0.2, 1.75);
-tagDangerArrow.add(arrowTip, arrowGlow);
-tagDangerArrow.visible = false;
-scene.add(tagDangerArrow);
+// Screen-edge Tag Danger Warning Badges (replaces confusing floor arrow!)
+const tagDangerBadges = [];
+if (tagDangerLayer) {
+  for (let i = 0; i < 3; i++) {
+    const el = document.createElement('div');
+    el.className = 'tag-danger-badge hidden';
+    const arrow = document.createElement('span');
+    arrow.className = 'tag-danger-arrow';
+    arrow.textContent = '▲';
+    const text = document.createElement('span');
+    text.className = 'tag-danger-text';
+    el.append(arrow, text);
+    tagDangerLayer.appendChild(el);
+    tagDangerBadges.push({ el, arrow, text });
+  }
+}
+const dangerProjVec = new THREE.Vector3();
+const dangerCamVec = new THREE.Vector3();
+let lastTagDangerActive = false;
+
+function clearTagDangerBadges() {
+  for (const b of tagDangerBadges) {
+    if (!b.el.classList.contains('hidden')) b.el.classList.add('hidden');
+  }
+  if (lastTagDangerActive && fxTagDanger) {
+    lastTagDangerActive = false;
+    fxTagDanger.classList.remove('active');
+  }
+}
+
+function updateTagDangerBadges() {
+  if (phase !== 'playing' || currentMode !== 'tag' || local.isIt || local.eliminated) {
+    clearTagDangerBadges();
+    return;
+  }
+
+  const activeTaggers = [];
+  for (const p of lastSnapshotPlayers) {
+    if (!p.isIt || p.eliminated || p.id === myId) continue;
+    const d = Math.hypot(p.x - local.x, p.z - local.z);
+    activeTaggers.push({ p, d });
+  }
+
+  if (activeTaggers.length === 0) {
+    clearTagDangerBadges();
+    return;
+  }
+
+  activeTaggers.sort((a, b) => a.d - b.d);
+
+  // Subtle pulsing red screen-edge glow when IT is dangerously close!
+  const showProximityGlow = activeTaggers[0].d <= 8.5;
+  if (showProximityGlow !== lastTagDangerActive && fxTagDanger) {
+    lastTagDangerActive = showProximityGlow;
+    fxTagDanger.classList.toggle('active', showProximityGlow);
+  }
+
+  const sub = activeVariant?.subMode || 'classic';
+  const subLabels = {
+    virus: '🦠 IT',
+    freeze: '❄️ IT',
+    hotpotato: '💣 BOMB',
+    vampire: '🧛 IT',
+    juggernaut: '👹 IT',
+    classic: '⚠️ IT'
+  };
+  const labelPrefix = subLabels[sub] || subLabels.classic;
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const cx = vw * 0.5;
+  const cy = vh * 0.5;
+  const padX = Math.min(78, vw * 0.16);
+  const padTop = 86;
+  const padBottom = 96;
+
+  let badgeIdx = 0;
+  for (let i = 0; i < activeTaggers.length && badgeIdx < tagDangerBadges.length; i++) {
+    const { p, d } = activeTaggers[i];
+    dangerProjVec.set(p.x, (p.y || 0) + 1.6, p.z);
+    dangerCamVec.copy(dangerProjVec).applyMatrix4(camera.matrixWorldInverse);
+    const behind = dangerCamVec.z > 0;
+    dangerProjVec.project(camera);
+
+    let nx = dangerProjVec.x;
+    let ny = dangerProjVec.y;
+    if (behind) {
+      nx = -nx;
+      ny = -ny;
+    }
+
+    // Only show screen-edge badge when tagger is off-screen (on-screen taggers have tall beacon + overhead hazard marker)
+    const onScreen = !behind && Math.abs(nx) < 0.88 && Math.abs(ny) < 0.84;
+    if (onScreen) continue;
+
+    const dx = nx * cx;
+    const dy = -ny * cy;
+    const maxX = Math.max(20, cx - padX);
+    const maxY = Math.max(20, dy < 0 ? cy - padTop : cy - padBottom);
+    const scale = Math.min(
+      maxX / Math.max(Math.abs(dx), 0.001),
+      maxY / Math.max(Math.abs(dy), 0.001)
+    );
+    const sx = cx + dx * scale;
+    const sy = cy + dy * scale;
+    const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+
+    const b = tagDangerBadges[badgeIdx++];
+    b.el.classList.remove('hidden');
+    b.el.dataset.sub = sub;
+    b.el.classList.toggle('urgent', d <= 14);
+    b.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+    b.arrow.style.transform = `rotate(${angleDeg.toFixed(1)}deg)`;
+    b.text.textContent = `${labelPrefix} · ${Math.max(1, Math.round(d))}m`;
+  }
+
+  for (let i = badgeIdx; i < tagDangerBadges.length; i++) {
+    if (!tagDangerBadges[i].el.classList.contains('hidden')) {
+      tagDangerBadges[i].el.classList.add('hidden');
+    }
+  }
+}
 
 const swarmRenderer = new SwarmRenderer(scene, 320);
 const world = new WorldBuilder(scene);
@@ -605,7 +714,7 @@ function renderLobbyRoom(room) {
     twistBanner?.classList.add('hidden');
     btnSpectateNext?.classList.add('hidden');
     reticle.visible = false;
-    tagDangerArrow.visible = false;
+    clearTagDangerBadges();
   }
 }
 
@@ -769,7 +878,7 @@ function handleServerMessage(msg) {
     standardTouchControls?.classList.toggle('hidden', useKartTouch);
     kartTouchControls?.classList.toggle('hidden', !useKartTouch);
     reticle.visible = (currentMode === 'dodgeball' || currentMode === 'bossfight') && !isTouchDevice;
-    tagDangerArrow.visible = false;
+    clearTagDangerBadges();
     updateRedlightBanner('green');
 
     world.build(currentMode, activeVariant);
@@ -1289,7 +1398,7 @@ function handleServerMessage(msg) {
     phase = msg.isFinal ? 'finished' : 'intermission';
     sfx.setMusicUrgent(false);
     sfx.victory();
-    tagDangerArrow.visible = false;
+    clearTagDangerBadges();
     reticle.visible = false;
     redlightBanner?.classList.add('hidden');
     bossHpWrap?.classList.add('hidden');
@@ -3101,39 +3210,6 @@ function animate(nowMs) {
     }
   }
 
-  // Sub-mode-aware 3D Tag Danger Arrow pointing at the nearest IT / Infected / Freezer / Bomb / Vampire!
-  if (phase === 'playing' && currentMode === 'tag' && !local.isIt && !local.eliminated) {
-    let nearestIt = null;
-    let bestD = Infinity;
-    for (const p of lastSnapshotPlayers) {
-      if (!p.isIt || p.eliminated || p.id === myId) continue;
-      const d = Math.hypot(p.x - local.x, p.z - local.z);
-      if (d < bestD) { bestD = d; nearestIt = p; }
-    }
-    if (nearestIt) {
-      tagDangerArrow.visible = true;
-      tagDangerArrow.position.set(local.x, local.y, local.z);
-      tagDangerArrow.rotation.y = Math.atan2(nearestIt.x - local.x, nearestIt.z - local.z);
-      const urgent = bestD < 11;
-      const pulse = 1 + Math.sin(nowSec * (urgent ? 14 : 6)) * (urgent ? 0.28 : 0.12);
-      tagDangerArrow.scale.setScalar(pulse);
-      const sub = activeVariant?.subMode || 'classic';
-      const arrowColors = {
-        virus: urgent ? 0x4ade80 : 0x22c55e,
-        freeze: urgent ? 0x7dd3fc : 0x38bdf8,
-        hotpotato: urgent ? 0xfacc15 : 0xf97316,
-        vampire: urgent ? 0xc084fc : 0xa855f7,
-        juggernaut: urgent ? 0xfacc15 : 0xdc2626,
-        classic: urgent ? 0xff2222 : 0xf97316
-      };
-      arrowMat.color.setHex(arrowColors[sub] || arrowColors.classic);
-    } else {
-      tagDangerArrow.visible = false;
-    }
-  } else {
-    tagDangerArrow.visible = false;
-  }
-
   // Send state to server at 60Hz (16ms) during gameplay, or 20Hz (50ms) in 3D Lobby Playground
   const sendInterval = (phase === 'lobby' && lobbyPlaygroundMode) ? 50 : 16;
   if ((phase === 'playing' || phase === 'countdown' || (phase === 'lobby' && lobbyPlaygroundMode)) && ws && ws.readyState === 1 && nowMs - lastStateSend >= sendInterval) {
@@ -3148,6 +3224,7 @@ function animate(nowMs) {
   }
 
   updateCamera(dt, nowSec);
+  updateTagDangerBadges();
   renderer.render(scene, camera);
 
   if (avatarPreview) {
