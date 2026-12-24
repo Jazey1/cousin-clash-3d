@@ -18,6 +18,7 @@ import {
 } from './game/maps.js';
 import { GAME_VARIANTS } from './game/variants.js';
 import { createAvatar, SwarmRenderer } from './game/avatars.js';
+import { AvatarPreview } from './game/avatarPreview.js';
 import { WorldBuilder } from './game/world.js';
 import { Minimap } from './game/minimap.js';
 import { TAG_TUNING, TAG_PORTALS, TAG_ORBS } from './game/minigames/tag.js';
@@ -55,7 +56,9 @@ const KART_POWERUPS = [
 // --- DOM ELEMENTS ---
 const canvasContainer = document.getElementById('canvas-container');
 const lobbyOverlay = document.getElementById('lobby-overlay');
+const lobbyCard = document.querySelector('.lobby-card');
 const setupPanel = document.getElementById('setup-panel');
+const avatarPreviewStage = document.getElementById('avatar-preview-stage');
 const roomPanel = document.getElementById('room-panel');
 const playerNameInput = document.getElementById('player-name');
 const colorPicker = document.getElementById('color-picker');
@@ -400,7 +403,23 @@ const swarmRenderer = new SwarmRenderer(scene, 320);
 const world = new WorldBuilder(scene);
 world.build('lobby');
 
-// --- CUSTOMIZER UI ---
+// --- CUSTOMIZER UI & LIVE 3D CHARACTER PREVIEW ---
+const avatarPreview = avatarPreviewStage ? new AvatarPreview(avatarPreviewStage) : null;
+
+function syncAvatarPreview(bounce = true) {
+  if (!avatarPreview) return;
+  avatarPreview.setConfig(
+    {
+      name: playerNameInput.value || 'Cousin',
+      color: selectedColor,
+      hat: selectedHat,
+      visor: selectedVisor,
+      trail: selectedTrail
+    },
+    { bounce }
+  );
+}
+
 COLORS.forEach((c) => {
   const el = document.createElement('button');
   el.className = `swatch ${c === selectedColor ? 'active' : ''}`;
@@ -409,6 +428,7 @@ COLORS.forEach((c) => {
     selectedColor = c;
     colorPicker.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
     el.classList.add('active');
+    syncAvatarPreview(true);
   });
   colorPicker.appendChild(el);
 });
@@ -421,6 +441,7 @@ HATS.forEach((h) => {
     selectedHat = h.id;
     hatPicker.querySelectorAll('.hat-chip').forEach((s) => s.classList.remove('active'));
     el.classList.add('active');
+    syncAvatarPreview(true);
   });
   hatPicker.appendChild(el);
 });
@@ -434,6 +455,7 @@ if (visorPicker) {
       selectedVisor = v.id;
       visorPicker.querySelectorAll('.hat-chip').forEach((s) => s.classList.remove('active'));
       el.classList.add('active');
+      syncAvatarPreview(true);
     });
     visorPicker.appendChild(el);
   });
@@ -448,6 +470,7 @@ if (trailPicker) {
       selectedTrail = t.id;
       trailPicker.querySelectorAll('.hat-chip').forEach((s) => s.classList.remove('active'));
       el.classList.add('active');
+      syncAvatarPreview(true);
     });
     trailPicker.appendChild(el);
   });
@@ -459,6 +482,14 @@ if (urlParams.get('room')) {
 }
 const savedName = localStorage.getItem('cc3d_name');
 if (savedName) playerNameInput.value = savedName;
+
+syncAvatarPreview(false);
+
+let namePreviewTimer = null;
+playerNameInput.addEventListener('input', () => {
+  clearTimeout(namePreviewTimer);
+  namePreviewTimer = setTimeout(() => syncAvatarPreview(false), 120);
+});
 
 // --- UI HELPERS ---
 let bannerTimeout = null;
@@ -518,6 +549,7 @@ function syncAvatars(players) {
 function renderLobbyRoom(room) {
   currentRoom = room;
   setupPanel.classList.add('hidden');
+  lobbyCard?.classList.remove('setup-mode');
   roomPanel.classList.remove('hidden');
   displayRoomCode.textContent = room.code;
   hudRoomCode.textContent = room.code;
@@ -633,6 +665,7 @@ function connectAndSend(payload) {
     if (phase !== 'lobby' || wasInRoom) {
       lobbyOverlay.classList.remove('hidden');
       setupPanel.classList.remove('hidden');
+      lobbyCard?.classList.add('setup-mode');
       roomPanel.classList.add('hidden');
       hud.classList.add('hidden');
       podiumOverlay.classList.add('hidden');
@@ -1605,6 +1638,7 @@ document.getElementById('btn-start-game').addEventListener('click', () => {
   if (!ws || ws.readyState !== 1) {
     showError('Reconnecting... please create or rejoin the room.');
     setupPanel.classList.remove('hidden');
+    lobbyCard?.classList.add('setup-mode');
     roomPanel.classList.add('hidden');
     return;
   }
@@ -1641,6 +1675,7 @@ document.getElementById('btn-leave-room').addEventListener('click', () => {
     oldWs.close();
   }
   setupPanel.classList.remove('hidden');
+  lobbyCard?.classList.add('setup-mode');
   roomPanel.classList.add('hidden');
 });
 
@@ -3101,6 +3136,14 @@ function animate(nowMs) {
 
   updateCamera(dt, nowSec);
   renderer.render(scene, camera);
+
+  if (avatarPreview) {
+    const previewVisible = !lobbyOverlay.classList.contains('hidden') && !setupPanel.classList.contains('hidden');
+    avatarPreview.setActive(previewVisible);
+    if (previewVisible) {
+      avatarPreview.update(dt, nowSec);
+    }
+  }
 }
 
 window.addEventListener('resize', () => {
