@@ -304,6 +304,7 @@ function startMinigame(room, minigameId, requestedVariantId = 'random') {
     p.yaw = sp.yaw;
     p.roundScore = 0;
     p.isIt = mg.id === 'tag' && idx === itIdx;
+    p.wasTagged = p.isIt;
     p.frozen = false;
     p.onHill = false;
     p.eliminated = false;
@@ -368,6 +369,14 @@ function finishRound(room) {
       if (!p.eliminated) {
         p.roundScore += 250;
         p.score += 250;
+      }
+    }
+  } else if (room.currentMinigame === 'tag') {
+    for (const p of room.players.values()) {
+      if (!p.eliminated && !p.isIt && !p.frozen) {
+        const bonus = p.wasTagged ? 150 : 200;
+        p.roundScore += bonus;
+        p.score += bonus;
       }
     }
   }
@@ -1138,7 +1147,10 @@ function tickRoom(room, dt) {
     if (now - room.lastScoreTick >= 1000) {
       room.lastScoreTick = now;
       for (const p of aliveList) {
-        if (!p.isIt && !p.frozen) { p.roundScore += 10 * twistPts; p.score += 10 * twistPts; }
+        if (!p.isIt && !p.frozen) {
+          p.roundScore += 15 * twistPts;
+          p.score += 15 * twistPts;
+        }
       }
     }
 
@@ -1162,6 +1174,7 @@ function tickRoom(room, dt) {
         } else {
           const nextIt = remaining[Math.floor(Math.random() * remaining.length)];
           nextIt.isIt = true;
+          nextIt.wasTagged = true;
           nextIt.immuneUntil = now + 900;
           room.potatoTimer = 8.5;
           broadcast(room, { type: 'event', event: 'tag', from: 'BOMB', to: nextIt.name, toId: nextIt.id, x: nextIt.x, y: nextIt.y + 1, z: nextIt.z });
@@ -1181,9 +1194,11 @@ function tickRoom(room, dt) {
           if (subMode === 'virus') {
             // Virus Tag: tagged player ALSO becomes infected!
             other.isIt = true;
+            other.wasTagged = true;
             other.immuneUntil = now + 1100;
-            tagger.roundScore += 100;
-            tagger.score += 100;
+            const virusBonus = 85 * twistPts;
+            tagger.roundScore += virusBonus;
+            tagger.score += virusBonus;
             broadcast(room, {
               type: 'event',
               event: 'tag',
@@ -1199,9 +1214,11 @@ function tickRoom(room, dt) {
           } else if (subMode === 'freeze') {
             // Freeze Tag: tagged player freezes solid until rescued by a teammate!
             other.frozen = true;
+            other.wasTagged = true;
             other.immuneUntil = now + 1000;
-            tagger.roundScore += 100;
-            tagger.score += 100;
+            const freezeBonus = 85 * twistPts;
+            tagger.roundScore += freezeBonus;
+            tagger.score += freezeBonus;
             broadcast(room, {
               type: 'event',
               event: 'freeze_tag',
@@ -1214,15 +1231,15 @@ function tickRoom(room, dt) {
             });
             const unfrozen = aliveList.filter((p) => !p.isIt && !p.frozen);
             if (unfrozen.length === 0) {
-              tagger.roundScore += 250;
-              tagger.score += 250;
+              tagger.roundScore += 200;
+              tagger.score += 200;
               room.timeLeft = 0;
             }
           } else {
             // Classic, Hot Potato, Vampire & Juggernaut: transfer IT!
             tagger.isIt = false;
             tagger.immuneUntil = now + 1800;
-            const bonus = subMode === 'vampire' ? 170 : 120;
+            const bonus = (subMode === 'vampire' ? 75 : 40) * twistPts;
             tagger.roundScore += bonus;
             tagger.score += bonus;
             if (subMode === 'vampire') {
@@ -1230,6 +1247,7 @@ function tickRoom(room, dt) {
               other.score = Math.max(0, other.score - 50);
             }
             other.isIt = true;
+            other.wasTagged = true;
             other.immuneUntil = now + 900;
             if (subMode === 'hotpotato') room.potatoTimer = 8.5;
             broadcast(room, {
