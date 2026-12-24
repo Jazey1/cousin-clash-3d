@@ -551,13 +551,29 @@ function renderLobbyRoom(room) {
   if (room.phase === 'lobby') {
     phase = 'lobby';
     currentMode = 'lobby';
+    if (world.currentMode !== 'lobby') world.build('lobby');
     syncAvatars(room.players);
+    for (const av of avatars.values()) {
+      av.root.visible = true;
+      av.setMode('default');
+      av.setIt(false);
+      if (av.setFrozen) av.setFrozen(false);
+    }
     if (!lobbyPlaygroundMode) {
       lobbyOverlay.classList.remove('hidden');
       btnShowLobbyMenu?.classList.add('hidden');
+      touchControls.classList.add('hidden');
     }
     hud.classList.add('hidden');
     podiumOverlay.classList.add('hidden');
+    redlightBanner?.classList.add('hidden');
+    bossHpWrap?.classList.add('hidden');
+    teamScorePill?.classList.add('hidden');
+    kartPlaceBadge?.classList.add('hidden');
+    twistBanner?.classList.add('hidden');
+    btnSpectateNext?.classList.add('hidden');
+    reticle.visible = false;
+    tagDangerArrow.visible = false;
   }
 }
 
@@ -1422,7 +1438,7 @@ function updateHudStatus() {
   } else if (currentMode === 'redlight') {
     txt = local.finished ? '🏆 CROSSED THE FINISH LINE!' : `🚦 CHECKPOINT ${local.checkpoint} / 3 · FREEZE ON RED!`;
   } else if (currentMode === 'ctf') {
-    const carrying = ctfState && (ctfState.red?.carrier === myId || ctfState.blue?.carrier === myId);
+    const carrying = ctfState && (ctfState.red?.carrierId === myId || ctfState.blue?.carrierId === myId);
     txt = carrying ? '🚩 YOU HAVE THE FLAG! RUN BACK TO YOUR BASE!' : '🚩 STEAL ENEMY FLAG & RETURN TO BASE!';
   } else if (currentMode === 'soccer') {
     txt = `⚽ ROCKET SOCCER · RED ${teamScores.red} - ${teamScores.blue} BLUE · RAM THE BALL!`;
@@ -2615,7 +2631,7 @@ function stepLocalPhysics(rawDt) {
       coyoteTimer = Math.max(0, coyoteTimer - dt);
     }
   } else if (currentMode === 'ctf') {
-    const carrying = ctfState && (ctfState.red?.carrier === myId || ctfState.blue?.carrier === myId);
+    const carrying = ctfState && (ctfState.red?.carrierId === myId || ctfState.blue?.carrierId === myId);
     const spd = CTF_TUNING.moveSpeed * (local.boosting ? CTF_TUNING.boostMult : 1.0) * (carrying ? CTF_TUNING.carrierSpeedMult : 1.0);
     const prevY = local.y;
     local.x += ix * spd * dt;

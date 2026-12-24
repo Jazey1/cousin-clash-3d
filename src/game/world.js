@@ -335,13 +335,13 @@ export class WorldBuilder {
     } else if (this.currentMode === 'redlight') {
       updateRedlightWorld(this.robotHead, this.signalLightMesh, this.scannerBeam, extra.lightState || 'green', this.animatedMeshes, dt, timeSec);
     } else if (this.currentMode === 'ctf') {
-      updateCtfWorld(this.redFlagMesh, this.blueFlagMesh, extra.ctfState, this.jumpPadMeshes, this.animatedMeshes, dt, timeSec);
+      updateCtfWorld(this.redFlagMesh, this.blueFlagMesh, extra.ctfState || extra.ctf, this.jumpPadMeshes, this.animatedMeshes, dt, timeSec);
     } else if (this.currentMode === 'soccer') {
-      updateSoccerWorld(this.soccerBallMesh, extra.ballState, this.boostPadMeshes, this.animatedMeshes, dt, timeSec);
+      updateSoccerWorld(this.soccerBallMesh, extra.ballState || extra.ball, this.boostPadMeshes, this.animatedMeshes, dt, timeSec);
     } else if (this.currentMode === 'lavatower') {
       updateLavaTowerWorld(this.lavaMesh, extra.lavaY ?? LAVATOWER_TUNING.lavaStartY, this.jumpPadMeshes, this.animatedMeshes, dt, timeSec);
     } else if (this.currentMode === 'bossfight') {
-      updateBossWorld(this.bossGroup, this.bossLaserBeam, this.bossShockRing, extra.bossState, this.animatedMeshes, dt, timeSec);
+      updateBossWorld(this.bossGroup, this.bossLaserBeam, this.bossShockRing, extra.bossState || extra.boss, this.animatedMeshes, dt, timeSec);
     } else if (this.currentMode === 'podium') {
       if (Math.random() < dt * 7) {
         const colors = [0xfacc15, 0x38bdf8, 0xf43f5e, 0x4ade80, 0xa855f7];

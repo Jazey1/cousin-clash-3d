@@ -714,6 +714,10 @@ function updateBots(room, dt, timeSec) {
       if (Math.hypot(mdx, mdz) > 0.005) bot.yaw = Math.atan2(mdx, mdz);
     } else if (mode === 'kart') {
       if (bot.finished) continue;
+      if (Date.now() < (bot.botStunUntil || 0)) {
+        bot.yaw += dt * 11.5;
+        continue;
+      }
       // Dynamic apex racing line + occasional turbo surge
       const boostWave = Math.sin(timeSec * 1.1 + idxBot * 1.7) > 0.75 ? 1.24 : 1.0;
       const angularSpeed = ((bot.botSpeed * boostWave) / 102);
@@ -1124,6 +1128,7 @@ function tickRoom(room, dt) {
 
   const list = Array.from(room.players.values());
   const mode = room.currentMinigame;
+  const twistPts = room.activeTwist === 'double_pts' ? 2 : 1;
 
   // --- TAG RULES (Classic / Virus / Freeze / Hot Potato) ---
   if (mode === 'tag') {
@@ -1133,7 +1138,7 @@ function tickRoom(room, dt) {
     if (now - room.lastScoreTick >= 1000) {
       room.lastScoreTick = now;
       for (const p of aliveList) {
-        if (!p.isIt && !p.frozen) { p.roundScore += 10; p.score += 10; }
+        if (!p.isIt && !p.frozen) { p.roundScore += 10 * twistPts; p.score += 10 * twistPts; }
       }
     }
 
@@ -1323,10 +1328,11 @@ function tickRoom(room, dt) {
       for (const p of list) {
         if (p.id === hz.ownerId && hz.life > hz.maxLife - 0.8) continue;
         if (Math.hypot(p.x - hz.x, p.z - hz.z) < 2.35) {
+          if (p.isBot) p.botStunUntil = now + 1100;
           const owner = room.players.get(hz.ownerId);
           if (owner && owner.id !== p.id) {
-            owner.roundScore += 100;
-            owner.score += 100;
+            owner.roundScore += 100 * twistPts;
+            owner.score += 100 * twistPts;
           }
           broadcast(room, {
             type: 'event',
@@ -1362,7 +1368,7 @@ function tickRoom(room, dt) {
             p.finished = true;
             room.finishCount += 1;
             p.finishOrder = room.finishCount;
-            const pts = Math.max(120, 550 - room.finishCount * 100);
+            const pts = Math.max(120, 550 - room.finishCount * 100) * twistPts;
             p.roundScore += pts;
             p.score += pts;
             broadcast(room, {
@@ -1420,13 +1426,14 @@ function tickRoom(room, dt) {
         continue;
       }
 
+      const shooter = room.players.get(b.ownerId);
       for (const p of list) {
         if (p.id === b.ownerId || now < p.immuneUntil) continue;
+        if (room.teamsEnabled && shooter && shooter.team && p.team === shooter.team) continue;
         if (Math.hypot(p.x - b.x, p.z - b.z) < 1.35 && Math.abs(p.y + 1 - b.y) < 1.8) {
           p.immuneUntil = now + 1800;
-          const shooter = room.players.get(b.ownerId);
           if (shooter) {
-            const hitPts = room.variant?.subMode === 'sniper_speed' ? 300 : 150;
+            const hitPts = (room.variant?.subMode === 'sniper_speed' ? 300 : 150) * twistPts;
             shooter.roundScore += hitPts;
             shooter.score += hitPts;
           }
@@ -1476,7 +1483,7 @@ function tickRoom(room, dt) {
     if (now - room.lastScoreTick >= 1000) {
       room.lastScoreTick = now;
       for (const p of list) {
-        if (!p.eliminated) { p.roundScore += 15; p.score += 15; }
+        if (!p.eliminated) { p.roundScore += 15 * twistPts; p.score += 15 * twistPts; }
       }
     }
     if (list.length > 1 && aliveCount <= 1 && room.timeLeft > 2) {
@@ -1500,7 +1507,7 @@ function tickRoom(room, dt) {
     }
     if (now - room.lastScoreTick >= 500) {
       room.lastScoreTick = now;
-      const ptsPerTick = room.variant?.subMode === 'blitz' ? 30 : 15;
+      const ptsPerTick = (room.variant?.subMode === 'blitz' ? 30 : 15) * twistPts;
       for (const p of list) {
         if (p.onHill) {
           p.roundScore += ptsPerTick;
@@ -1576,7 +1583,7 @@ function tickRoom(room, dt) {
       }
       // Red Light movement detection -> ELIMINATION!
       const moved = Math.hypot(p.x - (p.prevX ?? p.x), p.z - (p.prevZ ?? p.z));
-      if (room.lightState === 'red' && now > (room.redGraceUntil || 0) && moved > 0.12) {
+      if (room.lightState === 'red' && now > (room.redGraceUntil || 0) && !room.admin?.magnet && moved > 0.12) {
         p.eliminated = true;
         broadcast(room, { type: 'event', event: 'rl_elim', playerId: p.id, name: p.name, x: p.x, z: p.z });
         continue;
@@ -1629,6 +1636,7 @@ function tickRoom(room, dt) {
                 flag.carrierId = null;
                 flag.x = home.x; flag.y = 0; flag.z = home.z;
                 other.immuneUntil = now + 1000;
+                carrier.immuneUntil = now + 1200;
                 other.roundScore += 90 * ptsMult;
                 other.score += 90 * ptsMult;
                 broadcast(room, { type: 'event', event: 'admin_banner', text: `🛡️ ${other.name} RETURNED THE ${flagKey.toUpperCase()} FLAG!` });
@@ -1640,7 +1648,7 @@ function tickRoom(room, dt) {
       } else {
         // Check enemy pickup of flag!
         for (const p of list) {
-          if (p.team && p.team !== flagKey && Math.hypot(p.x - flag.x, p.z - flag.z) < 2.6) {
+          if (p.team && p.team !== flagKey && now > (p.immuneUntil || 0) && Math.hypot(p.x - flag.x, p.z - flag.z) < 2.6) {
             flag.carrierId = p.id;
             broadcast(room, { type: 'event', event: 'admin_banner', text: `🚩 ${p.name} GRABBED THE ${flagKey.toUpperCase()} FLAG!` });
             break;
@@ -2043,6 +2051,7 @@ wss.on('connection', (ws) => {
       }
 
       const sp = getSpawnPoint(room.currentMinigame || 'tag', room.players.size, Math.max(4, room.players.size + 1));
+      const needsTeam = room.teamsEnabled || room.currentMinigame === 'ctf' || room.currentMinigame === 'soccer';
       room.players.set(playerId, {
         id: playerId,
         name: finalName,
@@ -2050,7 +2059,7 @@ wss.on('connection', (ws) => {
         hat,
         visor,
         trail,
-        team: room.teamsEnabled ? (room.players.size % 2 === 0 ? 'red' : 'blue') : null,
+        team: needsTeam ? (room.players.size % 2 === 0 ? 'red' : 'blue') : null,
         isBot: false,
         ws,
         score: 0,
@@ -2156,8 +2165,19 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'back_lobby' && currentRoom.hostId === playerId) {
       currentRoom.phase = 'lobby';
+      currentRoom.activeTwist = null;
+      currentRoom.projectiles = [];
+      currentRoom.kartHazards = [];
       for (const [id, p] of currentRoom.players) {
-        if (p.isBot) currentRoom.players.delete(id);
+        if (p.isBot) {
+          currentRoom.players.delete(id);
+        } else {
+          p.isIt = false;
+          p.frozen = false;
+          p.eliminated = false;
+          p.finished = false;
+          p.onHill = false;
+        }
       }
       broadcast(currentRoom, { type: 'room_update', room: getRoomSummary(currentRoom) });
       return;
