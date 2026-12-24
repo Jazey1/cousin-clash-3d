@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Cousin Clash 3D — Multiplayer Minigame Party</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0f172a" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
@@ -15,9 +19,9 @@
   <div id="lobby-overlay" class="overlay">
     <div class="card lobby-card">
       <div class="logo-block">
-        <div class="logo-badge">8 MINIGAMES IN 1</div>
+        <div class="logo-badge">12 MINIGAMES IN 1</div>
         <h1>COUSIN CLASH <span>3D</span></h1>
-        <p class="subtitle">Tag · Hover-Kart · Parkour · Dodgeball · Hex-Fall · KOTH · Sumo · Red Light</p>
+        <p class="subtitle">Tag · Kart · Parkour · Dodgeball · Hex-Fall · KOTH · Sumo · Red Light · CTF · Rocket Soccer · Lava Tower · Boss Raid</p>
       </div>
 
       <!-- STEP 1: Join or Create -->
@@ -46,6 +50,8 @@
           </div>
         </div>
 
+        <div id="stats-bar" class="stats-bar"></div>
+
         <div class="action-split">
           <button id="btn-create-room" class="btn btn-primary btn-lg">
             Create Party Room
@@ -69,6 +75,7 @@
             <div class="room-label">ROOM CODE</div>
             <div id="display-room-code" class="room-code-big">----</div>
           </div>
+          <img id="room-qr-img" class="room-qr" alt="Scan to join room" />
           <button id="btn-copy-link" class="btn btn-outline btn-sm">Copy Invite Link</button>
         </div>
 
@@ -81,7 +88,7 @@
           <div class="control-row">
             <label>Pick a Game</label>
             <div id="mode-picker" class="mode-picker">
-              <button type="button" class="mode-chip active" data-mode="party">🎉 Party Mix (All 8!)</button>
+              <button type="button" class="mode-chip active" data-mode="party">🎉 Party Mix (All 12!)</button>
               <button type="button" class="mode-chip" data-mode="tag">🔥 Arena Tag</button>
               <button type="button" class="mode-chip" data-mode="kart">🏎️ Hockenheim GP</button>
               <button type="button" class="mode-chip" data-mode="parkour">🏃 Sky Parkour</button>
@@ -90,6 +97,10 @@
               <button type="button" class="mode-chip" data-mode="koth">👑 King of Hill</button>
               <button type="button" class="mode-chip" data-mode="sumo">🥋 Sumo Bumper</button>
               <button type="button" class="mode-chip" data-mode="redlight">🚦 Red Light</button>
+              <button type="button" class="mode-chip" data-mode="ctf">🚩 Capture the Flag</button>
+              <button type="button" class="mode-chip" data-mode="soccer">⚽ Rocket Soccer</button>
+              <button type="button" class="mode-chip" data-mode="lavatower">🌋 Lava Tower</button>
+              <button type="button" class="mode-chip" data-mode="bossfight">🎯 Boss Fight Co-op</button>
             </div>
           </div>
           <div class="control-row">
@@ -125,10 +136,13 @@
           Waiting for the host to pick a game and start...
         </div>
 
+        <button id="btn-lobby-playground" class="btn btn-secondary btn-sm full-width">🏃 Run Around 3D Lobby Playground</button>
         <button id="btn-leave-room" class="btn btn-ghost btn-sm full-width">Leave Room</button>
       </div>
     </div>
   </div>
+
+  <button id="btn-show-lobby-menu" class="btn btn-primary floating-lobby-btn hidden">📋 Show Room Menu</button>
 
   <!-- IN-GAME HUD -->
   <div id="hud" class="hidden">
@@ -155,15 +169,43 @@
         <strong id="hud-room-code">----</strong>
         <button id="btn-admin" class="icon-btn admin-btn hidden" title="Host Admin Controls">⚡</button>
         <button id="btn-switch-game" class="icon-btn hidden" title="Switch Game">🎮</button>
+        <button id="btn-fullscreen" class="icon-btn" title="Fullscreen">⛶</button>
+        <button id="btn-touch-settings" class="icon-btn" title="Touch Settings">⚙️</button>
         <button id="btn-music" class="icon-btn" title="Toggle Music">🎵</button>
         <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
       </div>
+    </div>
+
+    <!-- Touch Settings Popover -->
+    <div id="touch-settings-menu" class="touch-settings-menu hidden">
+      <div class="switch-title">⚙️ Touch Settings</div>
+      <div class="admin-section">
+        <div class="admin-label">TOUCH SIZE</div>
+        <div class="admin-row">
+          <button class="adm-chip" data-tscale="0.82">Small</button>
+          <button class="adm-chip active" data-tscale="1">Normal</button>
+          <button class="adm-chip" data-tscale="1.2">Large</button>
+        </div>
+      </div>
+      <button id="btn-left-handed" class="adm-chip">✋ Left-Handed Mode</button>
     </div>
 
     <!-- Circular Glass Minimap -->
     <div id="minimap-wrap" class="minimap-wrap">
       <canvas id="minimap-canvas"></canvas>
     </div>
+
+    <!-- Boss Raid HP Bar -->
+    <div id="boss-hp-wrap" class="boss-hp-wrap hidden">
+      <div id="boss-hp-label" class="boss-hp-label">🤖 MEGA-BOT BOSS</div>
+      <div class="boss-hp-track"><div id="boss-hp-fill" class="boss-hp-fill"></div></div>
+    </div>
+
+    <!-- Team Score Pill (CTF & Rocket Soccer) -->
+    <div id="team-score-pill" class="team-score-pill hidden">🔴 0 — 0 🔵</div>
+
+    <!-- Mid-Round Arena Twist Banner -->
+    <div id="twist-banner" class="twist-banner hidden">⚡ DOUBLE POINTS!</div>
 
     <!-- Red Light / Green Light Status Banner -->
     <div id="redlight-banner" class="redlight-banner hidden">🟢 GREEN LIGHT — GO!</div>
@@ -260,7 +302,7 @@
     <!-- Quick Switch Game Popover (Host) -->
     <div id="switch-game-menu" class="switch-game-menu hidden">
       <div class="switch-title">Switch Minigame</div>
-      <button type="button" class="switch-opt" data-mode="party">🎉 Party Mix (All 8!)</button>
+      <button type="button" class="switch-opt" data-mode="party">🎉 Party Mix (All 12!)</button>
       <button type="button" class="switch-opt" data-mode="tag">🔥 Arena Tag</button>
       <button type="button" class="switch-opt" data-mode="kart">🏎️ Hockenheim GP</button>
       <button type="button" class="switch-opt" data-mode="parkour">🏃 Sky Parkour</button>
@@ -269,6 +311,10 @@
       <button type="button" class="switch-opt" data-mode="koth">👑 King of the Hill</button>
       <button type="button" class="switch-opt" data-mode="sumo">🥋 Sumo Bumper</button>
       <button type="button" class="switch-opt" data-mode="redlight">🚦 Red Light</button>
+      <button type="button" class="switch-opt" data-mode="ctf">🚩 Capture the Flag</button>
+      <button type="button" class="switch-opt" data-mode="soccer">⚽ Rocket Soccer</button>
+      <button type="button" class="switch-opt" data-mode="lavatower">🌋 Lava Tower</button>
+      <button type="button" class="switch-opt" data-mode="bossfight">🎯 Boss Fight Co-op</button>
     </div>
 
     <!-- Live Leaderboard -->
@@ -287,6 +333,7 @@
         <button class="emote-btn" data-emote="GG!">GG!</button>
         <button class="emote-btn" data-emote="RUN!">RUN!</button>
       </div>
+      <div id="kart-place-badge" class="kart-place-badge hidden">1ST</div>
       <button id="kart-item-slot" class="kart-item-slot hidden" title="Use Item (E / Click)">
         <span id="kart-item-icon">❓</span>
         <span id="kart-item-name">NO ITEM</span>
@@ -358,6 +405,10 @@
             <option value="koth">👑 King of the Hill</option>
             <option value="sumo">🥋 Sumo Bumper</option>
             <option value="redlight">🚦 Red Light</option>
+            <option value="ctf">🚩 Capture the Flag</option>
+            <option value="soccer">⚽ Rocket Soccer</option>
+            <option value="lavatower">🌋 Lava Tower</option>
+            <option value="bossfight">🎯 Boss Fight Co-op</option>
           </select>
           <select id="next-variant-select">
             <option value="random">🎲 Random Map & Mode</option>

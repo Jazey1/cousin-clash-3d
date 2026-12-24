@@ -639,7 +639,8 @@ input[type="text"]:focus, select:focus {
   width: 100%;
   height: 100%;
   background: linear-gradient(90deg, #38bdf8, #a855f7);
-  transition: width 0.08s linear;
+  transform-origin: left center;
+  will-change: transform;
 }
 
 .controls-hint {
@@ -846,6 +847,8 @@ input[type="text"]:focus, select:focus {
   flex-direction: column;
   gap: 6px;
   min-width: 195px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
   padding: 12px;
   border-radius: 16px;
   background: rgba(15, 23, 42, 0.94);
@@ -1648,6 +1651,353 @@ input[type="text"]:focus, select:focus {
   font-size: 12px;
   font-weight: 600;
 }
+
+/* =========================================================
+   12-GAME EXPANSION & MOBILE/IPAD QOL STYLES
+   ========================================================= */
+
+:root {
+  --touch-scale: 1;
+}
+
+/* Persistent Player Stats Bar in Lobby */
+.stats-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.stats-bar:empty {
+  display: none;
+}
+
+.stat-badge,
+.stats-bar > span,
+.stats-bar > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #e2e8f0;
+  font-family: 'Fredoka', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Room Header QR Code */
+.room-header {
+  gap: 10px;
+}
+
+.room-qr {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 4px;
+  object-fit: contain;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  image-rendering: pixelated;
+}
+
+.room-qr[src=""],
+.room-qr:not([src]) {
+  display: none;
+}
+
+#btn-lobby-playground {
+  margin-top: 10px;
+}
+
+/* Floating Show Room Menu Button (3D Lobby Playground) */
+.floating-lobby-btn {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  border-radius: 999px;
+  padding: 12px 22px;
+  font-size: 15px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.65), 0 0 0 2px rgba(125, 211, 252, 0.45);
+}
+
+.floating-lobby-btn:hover {
+  transform: translateX(-50%) translateY(-1px);
+}
+
+.floating-lobby-btn:active {
+  transform: translateX(-50%) translateY(1px);
+}
+
+/* Touch Settings Popover */
+.touch-settings-menu {
+  position: absolute;
+  top: 72px;
+  right: 16px;
+  z-index: 32;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 220px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 2px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+}
+
+/* Boss Raid HP Bar (Top Center Under Timer) */
+.boss-hp-wrap {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: min(320px, 72vw);
+  padding: 7px 14px 9px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.84);
+  border: 2px solid rgba(244, 63, 94, 0.55);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 18px rgba(244, 63, 94, 0.25);
+}
+
+.boss-hp-label {
+  font-family: 'Fredoka', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: #fecdd3;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+.boss-hp-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.boss-hp-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ef4444, #f97316, #facc15);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.65);
+  transition: width 0.15s ease-out;
+}
+
+/* Team Score Pill (CTF & Rocket Soccer) */
+.team-score-pill {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  pointer-events: none;
+  padding: 6px 20px;
+  border-radius: 999px;
+  font-family: 'Fredoka', sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  color: #ffffff;
+  background: rgba(15, 23, 42, 0.84);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* Kart Place Badge (1ST / 2ND / 3RD in .hud-bottom) */
+.kart-place-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-family: 'Fredoka', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: #fef9c3;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  border: 2px solid #fde047;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.45);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.kart-place-badge.place-2 {
+  color: #f8fafc;
+  background: linear-gradient(135deg, #94a3b8, #475569);
+  border-color: #e2e8f0;
+  box-shadow: 0 6px 18px rgba(148, 163, 184, 0.4);
+}
+
+.kart-place-badge.place-3 {
+  color: #ffedd5;
+  background: linear-gradient(135deg, #d97706, #92400e);
+  border-color: #fdba74;
+  box-shadow: 0 6px 18px rgba(180, 83, 9, 0.4);
+}
+
+.kart-place-badge.place-other {
+  color: #e2e8f0;
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.45);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+/* Mid-Round Arena Twist Banner */
+.twist-banner {
+  position: absolute;
+  top: 124px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 13;
+  pointer-events: none;
+  padding: 5px 16px;
+  border-radius: 999px;
+  font-family: 'Fredoka', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  white-space: nowrap;
+  color: #fef08a;
+  background: linear-gradient(135deg, rgba(126, 34, 206, 0.9), rgba(217, 119, 6, 0.9));
+  border: 2px solid #fde047;
+  box-shadow: 0 0 20px rgba(250, 204, 21, 0.5), 0 6px 18px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(6px);
+  animation: twistGlow 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes twistGlow {
+  from {
+    box-shadow: 0 0 14px rgba(250, 204, 21, 0.4), 0 6px 16px rgba(0, 0, 0, 0.4);
+  }
+  to {
+    box-shadow: 0 0 26px rgba(250, 204, 21, 0.78), 0 8px 22px rgba(168, 85, 247, 0.5);
+  }
+}
+
+/* Touch Controls Scaling (--touch-scale) */
+.joystick-zone,
+.kart-steer-pad {
+  transform: scale(var(--touch-scale, 1));
+  transform-origin: bottom left;
+}
+
+.touch-actions,
+.kart-pedal-pad {
+  transform: scale(var(--touch-scale, 1));
+  transform-origin: bottom right;
+}
+
+/* Left-Handed Touch Mode Mirroring */
+body.touch-left-handed .joystick-zone {
+  left: auto;
+  right: 24px;
+  transform-origin: bottom right;
+}
+
+body.touch-left-handed .touch-actions {
+  right: auto;
+  left: 24px;
+  flex-direction: row-reverse;
+  transform-origin: bottom left;
+}
+
+body.touch-left-handed .kart-steer-pad {
+  left: auto;
+  right: 20px;
+  transform-origin: bottom right;
+}
+
+body.touch-left-handed .kart-pedal-pad {
+  right: auto;
+  left: 20px;
+  align-items: flex-start;
+  transform-origin: bottom left;
+}
+
+body.touch-left-handed .kart-pedal-row {
+  flex-direction: row-reverse;
+}
+
+/* Landscape Phone Protections for New HUD & Left-Handed Mode */
+@media (max-height: 540px) {
+  .boss-hp-wrap {
+    top: 48px;
+    width: min(240px, 56vw);
+    padding: 4px 10px 6px;
+  }
+  .boss-hp-label {
+    font-size: 11px;
+  }
+  .boss-hp-track {
+    height: 8px;
+  }
+  .team-score-pill {
+    top: 48px;
+    font-size: 14px;
+    padding: 4px 14px;
+  }
+  .twist-banner {
+    top: 84px;
+    font-size: 11px;
+    padding: 3px 12px;
+  }
+  .kart-place-badge {
+    font-size: 13px;
+    padding: 2px 10px;
+  }
+  .touch-settings-menu {
+    top: 48px;
+    right: 10px;
+    padding: 10px 12px;
+  }
+  .floating-lobby-btn {
+    bottom: 12px;
+    padding: 9px 18px;
+    font-size: 13px;
+  }
+  body.touch-left-handed .joystick-zone {
+    left: auto;
+    right: 10px;
+  }
+  body.touch-left-handed .touch-actions {
+    right: auto;
+    left: 12px;
+  }
+  body.touch-left-handed .kart-steer-pad {
+    left: auto;
+    right: 10px;
+  }
+  body.touch-left-handed .kart-pedal-pad {
+    right: auto;
+    left: 10px;
+  }
+}
+
 
 
 

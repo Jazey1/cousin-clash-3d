@@ -1,0 +1,10 @@
+{
+  "name": "Cousin Clash 3D",
+  "short_name": "Cousin Clash",
+  "description": "12-in-1 3D Multiplayer Party Minigame Arena for laptops, iPads & phones!",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a"
+}

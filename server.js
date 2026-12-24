@@ -25,6 +25,10 @@ import { HEXFALL_TUNING, generateHexTiles } from './src/game/minigames/hexfall.j
 import { KOTH_MAP, KOTH_TUNING } from './src/game/minigames/koth.js';
 import { SUMO_MAP, SUMO_TUNING } from './src/game/minigames/sumo.js';
 import { REDLIGHT_MAP, REDLIGHT_TUNING } from './src/game/minigames/redlight.js';
+import { CTF_MAP, CTF_TUNING } from './src/game/minigames/ctf.js';
+import { SOCCER_MAP, SOCCER_TUNING } from './src/game/minigames/soccer.js';
+import { LAVATOWER_MAP, LAVATOWER_TUNING } from './src/game/minigames/lavatower.js';
+import { BOSS_MAP, BOSS_TUNING } from './src/game/minigames/bossfight.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -144,6 +148,24 @@ function getSpawnPoint(minigame, index, total) {
     const row = Math.floor(index / 8) * 2.4;
     return { x: spread, y: 0, z: REDLIGHT_MAP.startZ - row, yaw: Math.PI };
   }
+  if (minigame === 'ctf') {
+    const isRed = index % 2 === 0;
+    const row = Math.floor(index / 2);
+    return { x: isRed ? -24 : 24, y: 0, z: ((row % 5) - 2) * 3.5, yaw: isRed ? Math.PI / 2 : -Math.PI / 2 };
+  }
+  if (minigame === 'soccer') {
+    const isRed = index % 2 === 0;
+    const row = Math.floor(index / 2);
+    return { x: isRed ? -22 : 22, y: 0.35, z: ((row % 5) - 2) * 4.2, yaw: isRed ? Math.PI / 2 : -Math.PI / 2 };
+  }
+  if (minigame === 'lavatower') {
+    const a = (index / Math.max(1, total)) * Math.PI * 2;
+    return { x: Math.cos(a) * 3.5, y: 0.5, z: Math.sin(a) * 3.5, yaw: a };
+  }
+  if (minigame === 'bossfight') {
+    const a = (index / Math.max(1, total)) * Math.PI * 2;
+    return { x: Math.cos(a) * 20, y: 0, z: Math.sin(a) * 20, yaw: a + Math.PI };
+  }
   // dodgeball
   const angle = (index / Math.max(1, total)) * Math.PI * 2;
   return { x: Math.cos(angle) * 17, y: 0, z: Math.sin(angle) * 17, yaw: angle + Math.PI };
@@ -220,15 +242,41 @@ function startMinigame(room, minigameId, requestedVariantId = 'random') {
   if (mg.id === 'kart') {
     setActiveKartCircuit(variant?.track || 'hockenheim');
   }
+  // Auto-enable Red vs Blue teams for CTF & Rocket Car Soccer!
+  const forceTeams = mg.id === 'ctf' || mg.id === 'soccer';
+  const prevTeams = room.teamsEnabled;
+  if (forceTeams) room.teamsEnabled = true;
   assignTeams(room);
+  if (forceTeams) room.teamsEnabled = prevTeams;
+
   room.phase = 'countdown';
   room.countdown = 3.0;
   room.timeLeft = mg.duration;
+  room.roundDuration = mg.duration;
   room.potatoTimer = 10.0;
   room.sumoRadius = SUMO_MAP.baseRadius;
   room.lightState = 'green';
   room.lightNextChangeMs = Date.now() + 6200;
   room.redGraceUntil = 0;
+  room.teamScores = { red: 0, blue: 0 };
+  room.ctf = {
+    red: { x: CTF_MAP.redBase.x, y: 0, z: CTF_MAP.redBase.z, carrierId: null },
+    blue: { x: CTF_MAP.blueBase.x, y: 0, z: CTF_MAP.blueBase.z, carrierId: null }
+  };
+  room.ball = { x: 0, y: SOCCER_TUNING.ballRadius, z: 0, vx: 0, vy: 0, vz: 0 };
+  room.lavaY = LAVATOWER_TUNING.lavaStartY;
+  const maxHp = Math.max(800, BOSS_TUNING.bossMaxHp + room.players.size * 60);
+  room.boss = {
+    x: 0, z: 0, yaw: 0,
+    hp: maxHp, maxHp,
+    phase: 'chase',
+    phaseUntil: Date.now() + 7000,
+    laserAngle: 0,
+    shockRadius: 0
+  };
+  room.twistTriggered = false;
+  room.activeTwist = null;
+  room.twistUntil = 0;
   room.voteOptions = [];
   room.votes = new Map();
   room.roundStartMs = Date.now();
@@ -439,19 +487,50 @@ function triggerKothPulse(room, source) {
   }
 }
 
-function resolveServerObstacles(entity, obstacles, radius = 0.72) {
-  for (let pass = 0; pass < 2; pass++) {
+function resolveServerObstacles(entity, obstacles, radius = 0.74) {
+  for (let pass = 0; pass < 3; pass++) {
     for (const ob of obstacles) {
+      const obY = ob.y !== undefined ? ob.y : ob.h / 2;
       const hw = ob.w / 2 + radius;
       const hd = ob.d / 2 + radius;
-      const topY = ob.y + ob.h / 2;
-      if (entity.y < topY - 0.15 && Math.abs(entity.x - ob.x) < hw && Math.abs(entity.z - ob.z) < hd) {
+      const topY = obY + ob.h / 2;
+      if ((entity.y || 0) < topY - 0.15 && Math.abs(entity.x - ob.x) < hw && Math.abs(entity.z - ob.z) < hd) {
         const penX = hw - Math.abs(entity.x - ob.x);
         const penZ = hd - Math.abs(entity.z - ob.z);
         if (penX < penZ) entity.x += entity.x >= ob.x ? penX : -penX;
         else entity.z += entity.z >= ob.z ? penZ : -penZ;
       }
     }
+  }
+}
+
+function initBotPersonality(bot, idxBot) {
+  if (bot.aiInit) return;
+  bot.aiInit = true;
+  const traits = ['aggressive', 'cautious', 'trickster', 'speedster', 'explorer'];
+  bot.aiTrait = traits[(idxBot + Math.floor(Math.random() * traits.length)) % traits.length];
+  bot.aiSpeedVar = 0.88 + Math.random() * 0.24;
+  bot.aiSteerX = 0;
+  bot.aiSteerZ = 0;
+  bot.aiWanderX = (Math.random() - 0.5) * 32;
+  bot.aiWanderZ = (Math.random() - 0.5) * 32;
+  bot.aiRetargetAt = 0;
+  bot.aiLaneBias = ((idxBot % 9) - 4) * 3.1 + (Math.random() - 0.5) * 1.4;
+  bot.aiRedReaction = bot.aiTrait === 'cautious' ? -0.15 : (bot.aiTrait === 'aggressive' ? 0.42 : 0.12);
+}
+
+function smoothMoveBot(bot, desiredX, desiredZ, speed, dt, turnSmooth = 6.5) {
+  const len = Math.hypot(desiredX, desiredZ);
+  const nx = len > 0.001 ? desiredX / len : 0;
+  const nz = len > 0.001 ? desiredZ / len : 0;
+  const blend = 1 - Math.exp(-turnSmooth * dt);
+  bot.aiSteerX = (bot.aiSteerX || 0) + (nx - (bot.aiSteerX || 0)) * blend;
+  bot.aiSteerZ = (bot.aiSteerZ || 0) + (nz - (bot.aiSteerZ || 0)) * blend;
+  const sLen = Math.hypot(bot.aiSteerX, bot.aiSteerZ);
+  if (sLen > 0.05) {
+    bot.x += (bot.aiSteerX / sLen) * speed * Math.min(1, sLen) * dt;
+    bot.z += (bot.aiSteerZ / sLen) * speed * Math.min(1, sLen) * dt;
+    bot.yaw = Math.atan2(bot.aiSteerX, bot.aiSteerZ);
   }
 }
 
@@ -469,6 +548,12 @@ function updateBots(room, dt, timeSec) {
   for (let idxBot = 0; idxBot < list.length; idxBot++) {
     const bot = list[idxBot];
     if (!bot.isBot || bot.frozen || bot.eliminated) continue;
+    initBotPersonality(bot, idxBot);
+    if (timeSec >= (bot.aiRetargetAt || 0)) {
+      bot.aiRetargetAt = timeSec + 2.2 + Math.random() * 2.8;
+      bot.aiWanderX = (Math.random() - 0.5) * 44;
+      bot.aiWanderZ = (Math.random() - 0.5) * 44;
+    }
 
     if (mode === 'tag') {
       let tx = 0;
@@ -517,7 +602,7 @@ function updateBots(room, dt, timeSec) {
         }
         // In Freeze Tag, rescue nearby frozen teammates if safe!
         let rescueTarget = null;
-        if (frozenTeammates.length > 0 && distToIt > 8) {
+        if (frozenTeammates.length > 0 && distToIt > 8 && (bot.aiTrait === 'aggressive' || bot.aiTrait === 'explorer')) {
           let bestRD = 18;
           for (const fp of frozenTeammates) {
             const d = Math.hypot(fp.x - bot.x, fp.z - bot.z);
@@ -527,34 +612,41 @@ function updateBots(room, dt, timeSec) {
         if (rescueTarget) {
           tx = rescueTarget.x - bot.x;
           tz = rescueTarget.z - bot.z;
-        } else if (nearestIt) {
+        } else if (nearestIt && distToIt < 16) {
           const dx = bot.x - nearestIt.x;
           const dz = bot.z - nearestIt.z;
           const safeDist = Math.max(0.5, distToIt);
-          // If IT is close, sprint toward nearest jump pad or evade!
-          if (distToIt < 12) {
+          // Personality-driven evasion: tricksters juke sideways, speedsters sprint to jump pads!
+          if (distToIt < 12 && bot.aiTrait === 'speedster') {
             let bestEsc = null;
             let bestEscD = Infinity;
             for (const jp of TAG_MAP.jumpPads) {
               const d = Math.hypot(jp.x - bot.x, jp.z - bot.z);
-              if (d < bestEscD && d < 10) { bestEscD = d; bestEsc = jp; }
+              if (d < bestEscD && d < 12) { bestEscD = d; bestEsc = jp; }
             }
             if (bestEsc) {
               tx = bestEsc.x - bot.x;
               tz = bestEsc.z - bot.z;
             } else {
-              tx = (dx / safeDist) * 14 + Math.cos(spreadA) * 5;
-              tz = (dz / safeDist) * 14 + Math.sin(spreadA) * 5;
+              tx = (dx / safeDist) * 14;
+              tz = (dz / safeDist) * 14;
             }
+          } else if (bot.aiTrait === 'trickster') {
+            const juke = Math.sin(timeSec * 2.4 + idxBot) >= 0 ? 1 : -1;
+            tx = (dx / safeDist) * 10 + (-dz / safeDist) * 8 * juke;
+            tz = (dz / safeDist) * 10 + (dx / safeDist) * 8 * juke;
           } else {
-            // Patrol arena smartly & spread out
-            tx = (dx / safeDist) * 8 + Math.cos(spreadA) * 10;
-            tz = (dz / safeDist) * 8 + Math.sin(spreadA) * 10;
+            tx = (dx / safeDist) * 14 + Math.cos(spreadA) * 4;
+            tz = (dz / safeDist) * 14 + Math.sin(spreadA) * 4;
           }
+        } else {
+          // Independent exploration around the arena!
+          tx = bot.aiWanderX - bot.x;
+          tz = bot.aiWanderZ - bot.z;
         }
       }
       const isJugg = room.variant?.subMode === 'juggernaut';
-      const spd = bot.isIt ? (isJugg ? 14.8 : 13.4) : 11.8;
+      const spd = (bot.isIt ? (isJugg ? 14.8 : 13.4) : 11.8) * (bot.aiSpeedVar || 1);
       const prevX = bot.x;
       const prevZ = bot.z;
 
@@ -568,8 +660,7 @@ function updateBots(room, dt, timeSec) {
       const len = Math.hypot(tx, tz) || 1;
       const dirX = tx / len;
       const dirZ = tz / len;
-      bot.x += dirX * spd * dt;
-      bot.z += dirZ * spd * dt;
+      smoothMoveBot(bot, tx, tz, spd, dt, 7.5);
 
       // Vertical physics + jump pad launches for bots!
       bot.vy = (bot.vy || 0) - 32 * dt;
@@ -866,22 +957,116 @@ function updateBots(room, dt, timeSec) {
         bot.vy = 0;
       }
     } else if (mode === 'redlight') {
-      if (bot.finished) continue;
-      if (room.lightState === 'green') {
-        const laneX = ((idxBot % 7) - 3) * 3.8 + Math.sin(timeSec * 0.9 + idxBot) * 1.2;
-        const dx = laneX - bot.x;
-        const dz = (REDLIGHT_MAP.finishZ - 2) - bot.z;
-        const len = Math.hypot(dx, dz) || 1;
-        const spd = 10.6 + (idxBot % 5) * 0.6;
-        bot.x += (dx / len) * spd * dt;
-        bot.z += (dz / len) * spd * dt;
-        bot.yaw = Math.atan2(dx, dz);
+      if (bot.finished || bot.eliminated) continue;
+      const shouldMoveGreen = room.lightState === 'green';
+      const shouldMoveYellow = room.lightState === 'yellow' && bot.aiTrait !== 'cautious';
+      // Bold/aggressive bots occasionally mistime Red Light by a split second and can get eliminated!
+      const greedyMistake = room.lightState === 'red' && bot.aiTrait === 'aggressive' && Math.random() < dt * 0.14;
+      if (shouldMoveGreen || shouldMoveYellow || greedyMistake) {
+        const laneX = Math.max(-REDLIGHT_MAP.width / 2 + 2, Math.min(REDLIGHT_MAP.width / 2 - 2, bot.aiLaneBias + Math.sin(timeSec * 0.7 + idxBot) * 1.4));
+        let dx = laneX - bot.x;
+        let dz = (REDLIGHT_MAP.finishZ - 2) - bot.z;
+        // Proactively steer around cover blocks directly ahead!
+        for (const ob of REDLIGHT_MAP.obstacles) {
+          if (Math.abs(bot.x - ob.x) < ob.w / 2 + 1.4 && bot.z > ob.z && bot.z - ob.z < ob.d / 2 + 3.2) {
+            dx += (bot.x >= ob.x ? 1 : -1) * 14;
+          }
+        }
+        const baseSpd = shouldMoveYellow ? (bot.aiTrait === 'aggressive' ? 7.5 : 3.2) : 11.2;
+        const spd = baseSpd * (bot.aiSpeedVar || 1);
+        smoothMoveBot(bot, dx, dz, spd, dt, 7.0);
+        resolveServerObstacles(bot, REDLIGHT_MAP.obstacles, 0.74);
+        bot.x = Math.max(-REDLIGHT_MAP.width / 2 + 1, Math.min(REDLIGHT_MAP.width / 2 - 1, bot.x));
         bot.y = 0;
-      } else if (room.lightState === 'yellow') {
-        // Slow down as yellow warning flashes
-        bot.z -= 2.2 * dt;
+      } else {
+        bot.aiSteerX *= 0.5;
+        bot.aiSteerZ *= 0.5;
       }
-      // On red light, smart bots freeze completely!
+    } else if (mode === 'ctf') {
+      const myTeam = bot.team || 'red';
+      const enemyKey = myTeam === 'red' ? 'blue' : 'red';
+      const myBase = myTeam === 'red' ? CTF_MAP.redBase : CTF_MAP.blueBase;
+      const enemyFlag = room.ctf[enemyKey];
+      const carrying = enemyFlag && enemyFlag.carrierId === bot.id;
+      let tx = carrying ? (myBase.x - bot.x) : (enemyFlag.x - bot.x);
+      let tz = carrying ? (myBase.z - bot.z) : (enemyFlag.z - bot.z);
+      if (!carrying && bot.aiTrait === 'cautious') {
+        // Defensive bots guard near their own flag!
+        tx = (myBase.x + Math.cos(timeSec + idxBot) * 6) - bot.x;
+        tz = (myBase.z + Math.sin(timeSec + idxBot) * 6) - bot.z;
+      }
+      if ((bot.detourTimer || 0) > 0) {
+        bot.detourTimer -= dt;
+        tx = bot.detourX || 0;
+        tz = bot.detourZ || 0;
+      }
+      const prevX = bot.x;
+      const prevZ = bot.z;
+      const spd = (carrying ? 10.6 : 11.8) * (bot.aiSpeedVar || 1);
+      smoothMoveBot(bot, tx, tz, spd, dt, 7.0);
+      resolveServerObstacles(bot, CTF_MAP.obstacles, 0.78);
+      bot.x = Math.max(-CTF_MAP.halfX + 1, Math.min(CTF_MAP.halfX - 1, bot.x));
+      bot.z = Math.max(-CTF_MAP.halfZ + 1, Math.min(CTF_MAP.halfZ - 1, bot.z));
+      if (Math.hypot(bot.x - prevX, bot.z - prevZ) < spd * dt * 0.35) {
+        const side = (idxBot % 2 === 0 ? 1 : -1);
+        bot.detourX = -tz * side;
+        bot.detourZ = tx * side;
+        bot.detourTimer = 0.55;
+      }
+      bot.y = 0;
+    } else if (mode === 'soccer') {
+      const ball = room.ball;
+      const myTeam = bot.team || 'red';
+      const goalX = myTeam === 'red' ? SOCCER_MAP.halfX : -SOCCER_MAP.halfX;
+      // Aim slightly behind the ball to knock it toward enemy goal!
+      const bx = ball.x - Math.sign(goalX) * 2.2 + Math.cos(idxBot * 1.9 + timeSec) * 1.8;
+      const bz = ball.z + Math.sin(idxBot * 1.9 + timeSec) * 1.8;
+      const dx = bx - bot.x;
+      const dz = bz - bot.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const spd = 21.5;
+      bot.x = Math.max(-SOCCER_MAP.halfX + 1.5, Math.min(SOCCER_MAP.halfX - 1.5, bot.x + (dx / len) * spd * dt));
+      bot.z = Math.max(-SOCCER_MAP.halfZ + 1.5, Math.min(SOCCER_MAP.halfZ - 1.5, bot.z + (dz / len) * spd * dt));
+      bot.yaw = Math.atan2(dx, dz);
+      bot.y = 0.35;
+    } else if (mode === 'lavatower') {
+      if (bot.finished) continue;
+      const plats = LAVATOWER_MAP.platforms;
+      const targetIdx = Math.min(plats.length - 1, bot.botTargetIdx || 1);
+      const target = plats[targetIdx];
+      const dx = target.x - bot.x;
+      const dz = target.z - bot.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      const spd = 8.4 + (idxBot % 4) * 0.45;
+      bot.x += (dx / dist) * spd * dt;
+      bot.z += (dz / dist) * spd * dt;
+      bot.y += (target.y - bot.y) * Math.min(1, dt * 4.5);
+      bot.yaw = Math.atan2(dx, dz);
+      if (dist < 1.8 && Math.abs(bot.y - target.y) < 1.2) {
+        if (targetIdx < plats.length - 1) bot.botTargetIdx = targetIdx + 1;
+      }
+    } else if (mode === 'bossfight') {
+      const boss = room.boss;
+      const orbitA = idxBot * 1.4 + timeSec * 0.55;
+      const desiredX = boss.x + Math.cos(orbitA) * 16;
+      const desiredZ = boss.z + Math.sin(orbitA) * 16;
+      const dx = desiredX - bot.x;
+      const dz = desiredZ - bot.z;
+      const len = Math.hypot(dx, dz) || 1;
+      bot.x += (dx / len) * 10.5 * dt;
+      bot.z += (dz / len) * 10.5 * dt;
+      const dC = Math.hypot(bot.x, bot.z);
+      if (dC > BOSS_MAP.radius - 1.5) {
+        bot.x = (bot.x / dC) * (BOSS_MAP.radius - 1.5);
+        bot.z = (bot.z / dC) * (BOSS_MAP.radius - 1.5);
+      }
+      bot.yaw = Math.atan2(boss.x - bot.x, boss.z - bot.z);
+      bot.y = 0;
+      bot.botShootCd = (bot.botShootCd || 1.2) - dt;
+      if (bot.botShootCd <= 0 && (!manyBots || idxBot < 10)) {
+        bot.botShootCd = 1.1 + Math.random() * 0.9;
+        spawnProjectile(room, bot, bot.x, bot.y, bot.z, boss.x - bot.x, boss.z - bot.z, 0);
+      }
     }
   }
 }
@@ -889,6 +1074,21 @@ function updateBots(room, dt, timeSec) {
 function tickRoom(room, dt) {
   const now = Date.now();
   const timeSec = (now - room.roundStartMs) / 1000;
+
+  // Interactive 3D Lobby Playground live sync (~20Hz) so cousins can run around together while waiting!
+  if (room.phase === 'lobby') {
+    if (now - (room.lastLobbySync || 0) >= 50) {
+      room.lastLobbySync = now;
+      const list = Array.from(room.players.values());
+      if (list.length > 0) {
+        broadcast(room, {
+          type: 'lobby_snap',
+          cp: list.map((p) => [p.id, Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, Math.round(p.z * 100) / 100, Math.round(p.yaw * 100) / 100])
+        });
+      }
+    }
+    return;
+  }
 
   if (room.phase === 'countdown') {
     room.countdown -= dt;
@@ -1346,8 +1546,9 @@ function tickRoom(room, dt) {
       broadcast(room, { type: 'event', event: 'light_change', state: room.lightState });
     }
 
+    let activeRunners = 0;
     for (const p of list) {
-      if (p.finished) continue;
+      if (p.finished || p.eliminated) continue;
       // Checkpoint progression
       for (let ci = 0; ci < REDLIGHT_MAP.checkpoints.length; ci++) {
         if (p.z <= REDLIGHT_MAP.checkpoints[ci] && p.checkpoint < ci + 1) {
@@ -1367,21 +1568,302 @@ function tickRoom(room, dt) {
         broadcast(room, { type: 'event', event: 'finish', playerId: p.id, name: p.name, place: room.finishCount });
         continue;
       }
-      // Red Light movement detection!
+      // Red Light movement detection -> ELIMINATION!
       const moved = Math.hypot(p.x - (p.prevX ?? p.x), p.z - (p.prevZ ?? p.z));
-      if (room.lightState === 'red' && now > (room.redGraceUntil || 0) && now > (p.immuneUntil || 0) && moved > 0.12) {
-        p.immuneUntil = now + 1500;
-        const resetZ = p.checkpoint > 0 ? REDLIGHT_MAP.checkpoints[p.checkpoint - 1] : REDLIGHT_MAP.startZ;
-        p.z = resetZ;
-        p.prevZ = resetZ;
-        if (!p.isBot && p.ws && p.ws.readyState === 1) {
-          p.ws.send(JSON.stringify({ type: 'event', event: 'rl_zap', z: resetZ }));
-        }
-        broadcast(room, { type: 'event', event: 'admin_banner', text: `🔴 ${p.name} MOVED ON RED LIGHT!` });
+      if (room.lightState === 'red' && now > (room.redGraceUntil || 0) && moved > 0.12) {
+        p.eliminated = true;
+        broadcast(room, { type: 'event', event: 'rl_elim', playerId: p.id, name: p.name, x: p.x, z: p.z });
+        continue;
       }
       p.prevX = p.x;
       p.prevZ = p.z;
+      activeRunners += 1;
     }
+    if (list.length > 0 && activeRunners === 0 && room.timeLeft > 1.5) {
+      room.timeLeft = 1.5;
+    }
+  }
+
+  // --- CAPTURE THE FLAG RULES ---
+  if (mode === 'ctf' && room.ctf) {
+    const ptsMult = room.activeTwist === 'double_pts' ? 2 : 1;
+    for (const flagKey of ['red', 'blue']) {
+      const flag = room.ctf[flagKey];
+      const home = flagKey === 'red' ? CTF_MAP.redBase : CTF_MAP.blueBase;
+      if (flag.carrierId) {
+        const carrier = room.players.get(flag.carrierId);
+        if (!carrier || carrier.eliminated) {
+          flag.carrierId = null;
+          flag.x = home.x; flag.y = 0; flag.z = home.z;
+        } else {
+          flag.x = carrier.x;
+          flag.y = carrier.y + 1.4;
+          flag.z = carrier.z;
+          // Check capture at carrier's own base!
+          const carrierBase = carrier.team === 'red' ? CTF_MAP.redBase : CTF_MAP.blueBase;
+          if (Math.hypot(carrier.x - carrierBase.x, carrier.z - carrierBase.z) < 3.6) {
+            const teamKey = carrier.team === 'red' ? 'red' : 'blue';
+            room.teamScores[teamKey] += 1;
+            const bonus = 220 * ptsMult;
+            carrier.roundScore += bonus;
+            carrier.score += bonus;
+            for (const tm of list) {
+              if (tm.team === teamKey && tm.id !== carrier.id) {
+                tm.roundScore += 80 * ptsMult;
+                tm.score += 80 * ptsMult;
+              }
+            }
+            flag.carrierId = null;
+            flag.x = home.x; flag.y = 0; flag.z = home.z;
+            broadcast(room, { type: 'event', event: 'admin_banner', text: `🚩 ${carrier.name} CAPTURED THE ${flagKey.toUpperCase()} FLAG!!` });
+          } else {
+            // Check enemy tag on carrier to return flag!
+            for (const other of list) {
+              if (other.team && other.team === flagKey && Math.hypot(other.x - carrier.x, other.z - carrier.z) < 2.1 && now > (other.immuneUntil || 0)) {
+                flag.carrierId = null;
+                flag.x = home.x; flag.y = 0; flag.z = home.z;
+                other.immuneUntil = now + 1000;
+                other.roundScore += 90 * ptsMult;
+                other.score += 90 * ptsMult;
+                broadcast(room, { type: 'event', event: 'admin_banner', text: `🛡️ ${other.name} RETURNED THE ${flagKey.toUpperCase()} FLAG!` });
+                break;
+              }
+            }
+          }
+        }
+      } else {
+        // Check enemy pickup of flag!
+        for (const p of list) {
+          if (p.team && p.team !== flagKey && Math.hypot(p.x - flag.x, p.z - flag.z) < 2.6) {
+            flag.carrierId = p.id;
+            broadcast(room, { type: 'event', event: 'admin_banner', text: `🚩 ${p.name} GRABBED THE ${flagKey.toUpperCase()} FLAG!` });
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // --- ROCKET CAR SOCCER RULES ---
+  if (mode === 'soccer' && room.ball) {
+    const ball = room.ball;
+    const ptsMult = room.activeTwist === 'double_pts' ? 2 : 1;
+    const ballSpeedBoost = room.variant?.subMode === 'turbo_ball' ? 1.3 : 1.0;
+    const bounceRest = room.variant?.subMode === 'bouncy_ball' ? 0.92 : 0.78;
+    // Car-to-ball ram collisions
+    for (const p of list) {
+      const dx = ball.x - p.x;
+      const dz = ball.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      const minD = SOCCER_TUNING.ballRadius + 1.45;
+      if (dist > 0.001 && dist < minD) {
+        const nx = dx / dist;
+        const nz = dz / dist;
+        const pSpd = Math.hypot(p.vx || 0, p.vz || 0);
+        const kick = Math.max(16, Math.min(44, pSpd * 1.45 + 14)) * ballSpeedBoost;
+        ball.vx = nx * kick;
+        ball.vz = nz * kick;
+        ball.vy = Math.min(12, 4 + pSpd * 0.25);
+        ball.x = p.x + nx * (minD + 0.1);
+        ball.z = p.z + nz * (minD + 0.1);
+        ball.lastTouchId = p.id;
+        ball.lastTouchTeam = p.team;
+      }
+    }
+    ball.vy -= 26 * dt;
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+    ball.z += ball.vz * dt;
+    if (ball.y < SOCCER_TUNING.ballRadius) {
+      ball.y = SOCCER_TUNING.ballRadius;
+      ball.vy = Math.abs(ball.vy) > 2 ? -ball.vy * 0.62 : 0;
+    }
+    ball.vx *= Math.pow(0.42, dt);
+    ball.vz *= Math.pow(0.42, dt);
+
+    // Z wall bounce
+    const limZ = SOCCER_MAP.halfZ - SOCCER_TUNING.ballRadius;
+    if (Math.abs(ball.z) > limZ) {
+      ball.z = Math.sign(ball.z) * limZ;
+      ball.vz *= -bounceRest;
+    }
+    // X wall bounce OR GOAL!
+    const limX = SOCCER_MAP.halfX - SOCCER_TUNING.ballRadius;
+    if (Math.abs(ball.x) > limX) {
+      if (Math.abs(ball.z) < SOCCER_MAP.goalWidth / 2) {
+        // GOAL!!
+        const scoringTeam = ball.x > 0 ? 'red' : 'blue';
+        room.teamScores[scoringTeam] += 1;
+        for (const p of list) {
+          if (p.team === scoringTeam) {
+            const gPts = (p.id === ball.lastTouchId ? 250 : 120) * ptsMult;
+            p.roundScore += gPts;
+            p.score += gPts;
+          }
+        }
+        const scorer = room.players.get(ball.lastTouchId);
+        broadcast(room, {
+          type: 'event',
+          event: 'goal',
+          team: scoringTeam,
+          scorerName: scorer ? scorer.name : `${scoringTeam.toUpperCase()} TEAM`,
+          x: ball.x,
+          z: ball.z
+        });
+        // Kickoff reset
+        ball.x = 0; ball.y = SOCCER_TUNING.ballRadius + 2; ball.z = 0;
+        ball.vx = 0; ball.vy = 0; ball.vz = 0;
+      } else {
+        ball.x = Math.sign(ball.x) * limX;
+        ball.vx *= -bounceRest;
+      }
+    }
+  }
+
+  // --- FLOOR-IS-LAVA RISING TOWER RULES ---
+  if (mode === 'lavatower') {
+    const lavaMult = room.variant?.lavaMult || 1;
+    room.lavaY = Math.min(31.2, (room.lavaY ?? LAVATOWER_TUNING.lavaStartY) + LAVATOWER_TUNING.lavaRiseSpeed * lavaMult * dt);
+    const ptsMult = room.activeTwist === 'double_pts' ? 2 : 1;
+    let aliveCount = 0;
+    for (const p of list) {
+      if (!p.eliminated && !p.finished && p.y < room.lavaY + 0.35) {
+        p.eliminated = true;
+      }
+      if (!p.eliminated) aliveCount += 1;
+      if (!p.eliminated && !p.finished && p.y >= 31.2 && Math.hypot(p.x, p.z) < 6.5) {
+        p.finished = true;
+        room.finishCount += 1;
+        const pts = Math.max(120, 420 - (room.finishCount - 1) * 80) * ptsMult;
+        p.roundScore += pts;
+        p.score += pts;
+        broadcast(room, { type: 'event', event: 'finish', playerId: p.id, name: p.name, place: room.finishCount, x: p.x, y: p.y, z: p.z });
+      }
+    }
+    if (now - room.lastScoreTick >= 1000) {
+      room.lastScoreTick = now;
+      for (const p of list) {
+        if (!p.eliminated && !p.finished) { p.roundScore += 12 * ptsMult; p.score += 12 * ptsMult; }
+      }
+    }
+    if (list.length > 1 && aliveCount === 0) room.timeLeft = 0;
+  }
+
+  // --- BOSS FIGHT CO-OP RULES ---
+  if (mode === 'bossfight' && room.boss) {
+    const boss = room.boss;
+    const ptsMult = room.activeTwist === 'double_pts' ? 2 : 1;
+    const bSpd = room.variant?.bossSpeedMult || 1;
+
+    // Boss phase cycle: chase -> laser -> shock -> chase
+    if (now >= boss.phaseUntil) {
+      if (boss.phase === 'chase') {
+        boss.phase = 'laser';
+        boss.phaseUntil = now + 4500;
+        boss.shockRadius = 0;
+        broadcast(room, { type: 'event', event: 'admin_banner', text: '🔴 MEGA-BOT LASER SWEEP! TAKE COVER!' });
+      } else if (boss.phase === 'laser') {
+        boss.phase = 'shock';
+        boss.phaseUntil = now + 3200;
+        boss.shockRadius = 1.0;
+        broadcast(room, { type: 'event', event: 'admin_banner', text: '💥 MEGA-BOT SHOCKWAVE! JUMP OVER IT!' });
+      } else {
+        boss.phase = 'chase';
+        boss.phaseUntil = now + 5200;
+        boss.shockRadius = 0;
+      }
+    }
+
+    if (boss.phase === 'chase') {
+      const target = list.find((p) => !p.isBot && !p.eliminated) || list[0];
+      if (target) {
+        const dx = target.x - boss.x;
+        const dz = target.z - boss.z;
+        const dist = Math.hypot(dx, dz) || 1;
+        if (dist > 4) {
+          boss.x += (dx / dist) * 5.2 * bSpd * dt;
+          boss.z += (dz / dist) * 5.2 * bSpd * dt;
+        }
+        boss.yaw = Math.atan2(dx, dz);
+      }
+    } else if (boss.phase === 'laser') {
+      boss.laserAngle = (boss.laserAngle || 0) + 0.95 * bSpd * dt;
+      boss.yaw = boss.laserAngle;
+      const lx = Math.sin(boss.laserAngle);
+      const lz = Math.cos(boss.laserAngle);
+      for (const p of list) {
+        if (now < (p.immuneUntil || 0)) continue;
+        const rx = p.x - boss.x;
+        const rz = p.z - boss.z;
+        const proj = rx * lx + rz * lz;
+        const perp = Math.abs(rx * (-lz) + rz * lx);
+        if (proj > 2 && proj < 26 && perp < 1.35 && p.y < 2.2) {
+          p.immuneUntil = now + 1400;
+          if (!p.isBot && p.ws && p.ws.readyState === 1) {
+            p.ws.send(JSON.stringify({ type: 'event', event: 'knockback', vx: -lz * 18, vy: 11, vz: lx * 18, fromName: 'MEGA-BOT LASER' }));
+          }
+        }
+      }
+    } else if (boss.phase === 'shock') {
+      boss.shockRadius = (boss.shockRadius || 1) + 12 * bSpd * dt;
+      for (const p of list) {
+        if (now < (p.immuneUntil || 0)) continue;
+        const d = Math.hypot(p.x - boss.x, p.z - boss.z);
+        if (Math.abs(d - boss.shockRadius) < 1.3 && p.y < 1.2) {
+          p.immuneUntil = now + 1400;
+          const nx = d > 0.1 ? (p.x - boss.x) / d : 1;
+          const nz = d > 0.1 ? (p.z - boss.z) / d : 0;
+          if (!p.isBot && p.ws && p.ws.readyState === 1) {
+            p.ws.send(JSON.stringify({ type: 'event', event: 'knockback', vx: nx * 20, vy: 13, vz: nz * 20, fromName: 'MEGA-BOT STOMP' }));
+          }
+        }
+      }
+    }
+
+    // Player projectiles hitting the Boss!
+    for (let i = room.projectiles.length - 1; i >= 0; i--) {
+      const b = room.projectiles[i];
+      b.life -= dt;
+      b.x += b.vx * dt;
+      b.z += b.vz * dt;
+      if (b.life <= 0 || Math.hypot(b.x, b.z) > BOSS_MAP.radius) {
+        room.projectiles.splice(i, 1);
+        continue;
+      }
+      if (Math.hypot(b.x - boss.x, b.z - boss.z) < 4.2) {
+        boss.hp = Math.max(0, boss.hp - 22);
+        const shooter = room.players.get(b.ownerId);
+        if (shooter) {
+          shooter.roundScore += 25 * ptsMult;
+          shooter.score += 25 * ptsMult;
+        }
+        room.projectiles.splice(i, 1);
+        if (boss.hp <= 0) {
+          for (const p of list) { p.roundScore += 500; p.score += 500; }
+          broadcast(room, { type: 'event', event: 'admin_banner', text: '🏆 MEGA-BOT DEFEATED! +500 CO-OP VICTORY!' });
+          room.timeLeft = 0;
+          break;
+        }
+      }
+    }
+  }
+
+  // --- MID-ROUND INTERACTIVE ARENA TWISTS (10s surprise twist halfway through!) ---
+  if (!room.twistTriggered && room.roundDuration && room.timeLeft <= room.roundDuration * 0.52 && room.timeLeft > 12) {
+    room.twistTriggered = true;
+    const twists = [
+      { id: 'double_pts', label: '⚡ TWIST: DOUBLE POINTS (10s)!' },
+      { id: 'low_grav', label: '🪐 TWIST: MOON GRAVITY (10s)!' },
+      { id: 'speed_surge', label: '🚀 TWIST: TURBO SPEED SURGE (10s)!' }
+    ];
+    const pick = twists[Math.floor(Math.random() * twists.length)];
+    room.activeTwist = pick.id;
+    room.twistUntil = now + 10000;
+    broadcast(room, { type: 'event', event: 'twist', id: pick.id, label: pick.label });
+  }
+  if (room.activeTwist && now >= room.twistUntil) {
+    room.activeTwist = null;
+    broadcast(room, { type: 'event', event: 'twist', id: null, label: '' });
   }
 
   // Continuous Host Admin Magnet (pulls bots toward host!)
@@ -1408,6 +1890,27 @@ function tickRoom(room, dt) {
     potatoTimer: mode === 'tag' && room.variant?.subMode === 'hotpotato' ? Math.ceil(room.potatoTimer || 0) : undefined,
     sumoRadius: mode === 'sumo' ? Math.round((room.sumoRadius ?? SUMO_MAP.baseRadius) * 100) / 100 : undefined,
     lightState: mode === 'redlight' ? room.lightState : undefined,
+    ctf: mode === 'ctf' ? room.ctf : undefined,
+    ball: mode === 'soccer' && room.ball ? {
+      x: Math.round(room.ball.x * 100) / 100,
+      y: Math.round(room.ball.y * 100) / 100,
+      z: Math.round(room.ball.z * 100) / 100,
+      vx: Math.round(room.ball.vx * 10) / 10,
+      vz: Math.round(room.ball.vz * 10) / 10
+    } : undefined,
+    lavaY: mode === 'lavatower' ? Math.round((room.lavaY ?? -3) * 100) / 100 : undefined,
+    boss: mode === 'bossfight' && room.boss ? {
+      x: Math.round(room.boss.x * 100) / 100,
+      z: Math.round(room.boss.z * 100) / 100,
+      yaw: Math.round(room.boss.yaw * 100) / 100,
+      hp: room.boss.hp,
+      maxHp: room.boss.maxHp,
+      phase: room.boss.phase,
+      laserAngle: Math.round((room.boss.laserAngle || 0) * 100) / 100,
+      shockRadius: Math.round((room.boss.shockRadius || 0) * 100) / 100
+    } : undefined,
+    teamScores: (mode === 'ctf' || mode === 'soccer') ? room.teamScores : undefined,
+    twist: room.activeTwist || null,
     serverTime: timeSec,
     admin: room.admin,
     activeHill: mode === 'koth' ? room.activeHill : 0,
@@ -1425,7 +1928,7 @@ function tickRoom(room, dt) {
       p.checkpoint || 0,
       p.team === 'red' ? 1 : (p.team === 'blue' ? 2 : 0)
     ]),
-    projectiles: mode === 'dodgeball' ? room.projectiles.map((b) => ({
+    projectiles: (mode === 'dodgeball' || mode === 'bossfight') ? room.projectiles.map((b) => ({
       id: b.id,
       x: Math.round(b.x * 100) / 100,
       y: Math.round(b.y * 100) / 100,
@@ -1649,7 +2152,7 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (msg.type === 'state' && (currentRoom.phase === 'playing' || currentRoom.phase === 'countdown')) {
+    if (msg.type === 'state' && (currentRoom.phase === 'playing' || currentRoom.phase === 'countdown' || currentRoom.phase === 'lobby')) {
       if (Number.isFinite(msg.x)) {
         player.vx = (msg.x - player.x) * 30;
         player.x = msg.x;
@@ -1670,13 +2173,13 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    if (msg.type === 'shoot' && currentRoom.phase === 'playing' && currentRoom.currentMinigame === 'dodgeball') {
+    if (msg.type === 'shoot' && currentRoom.phase === 'playing' && (currentRoom.currentMinigame === 'dodgeball' || currentRoom.currentMinigame === 'bossfight')) {
       const now = Date.now();
       const sub = currentRoom.variant?.subMode;
-      const cd = sub === 'rapid_frenzy' ? 120 : 250;
+      const cd = sub === 'rapid_frenzy' ? 120 : 240;
       if (now - (player.lastShot || 0) < cd) return;
       player.lastShot = now;
-      if (msg.triple || sub === 'triple_mayhem') {
+      if (msg.triple || sub === 'triple_mayhem' || sub === 'triple_coop') {
         spawnProjectile(currentRoom, player, player.x, player.y, player.z, msg.dx || 0, msg.dz || 1, -0.22);
         spawnProjectile(currentRoom, player, player.x, player.y, player.z, msg.dx || 0, msg.dz || 1, 0);
         spawnProjectile(currentRoom, player, player.x, player.y, player.z, msg.dx || 0, msg.dz || 1, 0.22);

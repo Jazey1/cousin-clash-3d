@@ -96,6 +96,54 @@ export const GAME_VARIANTS = {
     { id: 'rl_jungle', name: 'Vine Bridge Run', subMode: 'fast_cycle', subLabel: '🌴 Quick Reflexes!', theme: 'jungle', sky: 0x064e3b, cycleMult: 1.45 },
     { id: 'rl_sunset', name: 'Retro Arcade Strip', subMode: 'turbo_sprint', subLabel: '🌅 Hyper Dash!', theme: 'sunset', sky: 0x7c2d12, speedMult: 1.3 },
     { id: 'rl_cosmic', name: 'Starlight Deck', subMode: 'ice_brake', subLabel: '🌌 Zero-Friction Dash!', theme: 'cosmic', sky: 0x090d1f, iceFloor: true, speedMult: 1.2 }
+  ],
+  ctf: [
+    { id: 'ctf_classic', name: 'Emerald Battleground', subMode: 'classic', subLabel: '🚩 Classic CTF', theme: 'classic', sky: 0x38bdf8 },
+    { id: 'ctf_volcano', name: 'Magma Stronghold', subMode: 'turbo_ctf', subLabel: '🌋 Turbo Flag Rush!', theme: 'volcano', sky: 0x450a0a, speedMult: 1.3 },
+    { id: 'ctf_glacier', name: 'Frostbite Outpost', subMode: 'ice_ctf', subLabel: '❄️ Slippery Ice CTF!', theme: 'glacier', sky: 0x082f49, iceFloor: true },
+    { id: 'ctf_cyber', name: 'Neon Data Fort', subMode: 'turbo_ctf', subLabel: '⚡ Cyber Speed CTF!', theme: 'cyber', sky: 0x1e1b4b, speedMult: 1.25 },
+    { id: 'ctf_candy', name: 'Sugar Kingdom', subMode: 'bouncy_ctf', subLabel: '🦘 Super-Jump CTF!', theme: 'candy', sky: 0xf472b6, jumpMult: 1.55 },
+    { id: 'ctf_desert', name: 'Dune Fortress', subMode: 'classic', subLabel: '🏜️ Canyon Clash', theme: 'desert', sky: 0xd97706 },
+    { id: 'ctf_moon', name: 'Lunar Colony', subMode: 'low_grav', subLabel: '🪐 Low-G Moon CTF!', theme: 'moon', sky: 0x0f172a, gravityMult: 0.45 },
+    { id: 'ctf_jungle', name: 'Aztec Citadel', subMode: 'classic', subLabel: '🌴 Jungle Raid', theme: 'jungle', sky: 0x064e3b },
+    { id: 'ctf_sunset', name: 'Sunset Canyon', subMode: 'bouncy_ctf', subLabel: '🌅 High-Flying CTF!', theme: 'sunset', sky: 0x7c2d12, jumpMult: 1.5 },
+    { id: 'ctf_cosmic', name: 'Starship Deck', subMode: 'low_grav', subLabel: '🌌 Zero-G Space CTF!', theme: 'cosmic', sky: 0x090d1f, gravityMult: 0.42 }
+  ],
+  soccer: [
+    { id: 'soc_classic', name: 'Champions Pitch', subMode: 'classic', subLabel: '⚽ Classic Rocket Soccer', theme: 'classic', sky: 0x38bdf8 },
+    { id: 'soc_cyber', name: 'Neon Synth Dome', subMode: 'turbo_ball', subLabel: '⚡ Hyper-Speed Ball!', theme: 'cyber', sky: 0x1e1b4b, speedMult: 1.25 },
+    { id: 'soc_volcano', name: 'Magma Stadium', subMode: 'giant_ball', subLabel: '🌋 Power-Shot Pitch!', theme: 'volcano', sky: 0x450a0a },
+    { id: 'soc_glacier', name: 'Ice Hockey Rink', subMode: 'ice_pitch', subLabel: '🧊 Slippery Ice Soccer!', theme: 'glacier', sky: 0x082f49, iceFloor: true },
+    { id: 'soc_candy', name: 'Bubblegum Arena', subMode: 'bouncy_ball', subLabel: '🍬 Super-Bouncy Ball!', theme: 'candy', sky: 0xf472b6 },
+    { id: 'soc_desert', name: 'Desert Bowl', subMode: 'classic', subLabel: '🏜️ Sunset Stadium', theme: 'desert', sky: 0xd97706 },
+    { id: 'soc_moon', name: 'Lunar Pitch', subMode: 'low_grav', subLabel: '🪐 Low-G Moon Ball!', theme: 'moon', sky: 0x0f172a, gravityMult: 0.45 },
+    { id: 'soc_jungle', name: 'Emerald Field', subMode: 'turbo_ball', subLabel: '🌴 Turbo Jungle Cup', theme: 'jungle', sky: 0x064e3b, speedMult: 1.2 },
+    { id: 'soc_sunset', name: 'Vaporwave Arena', subMode: 'classic', subLabel: '🌅 Golden Hour Cup', theme: 'sunset', sky: 0x7c2d12 },
+    { id: 'soc_cosmic', name: 'Galaxy Cup', subMode: 'turbo_ball', subLabel: '🌌 Cosmic Super-Cup!', theme: 'cosmic', sky: 0x090d1f, speedMult: 1.3 }
+  ],
+  lavatower: [
+    { id: 'lt_volcano', name: 'Magma Spire', subMode: 'classic', subLabel: '🌋 Classic Lava Climb', theme: 'volcano', sky: 0x450a0a },
+    { id: 'lt_glacier', name: 'Frostbite Spire', subMode: 'fast_lava', subLabel: '❄️ Fast Rising Freeze!', theme: 'glacier', sky: 0x082f49, lavaMult: 1.45 },
+    { id: 'lt_cyber', name: 'Neon Firewall', subMode: 'turbo_climb', subLabel: '⚡ Turbo Firewall!', theme: 'cyber', sky: 0x1e1b4b, speedMult: 1.25 },
+    { id: 'lt_candy', name: 'Syrup Tower', subMode: 'super_bounce', subLabel: '🦘 Super-Jump Spire!', theme: 'candy', sky: 0xf472b6, jumpMult: 1.4 },
+    { id: 'lt_desert', name: 'Sandstorm Obelisk', subMode: 'classic', subLabel: '🏜️ Pyramid Ascent', theme: 'desert', sky: 0x92400e },
+    { id: 'lt_moon', name: 'Lunar Rocket Tower', subMode: 'low_grav', subLabel: '🪐 Low-G Moon Climb!', theme: 'moon', sky: 0x0f172a, gravityMult: 0.48 },
+    { id: 'lt_jungle', name: 'Canopy Treehouse', subMode: 'super_bounce', subLabel: '🌴 Bouncy Vine Climb!', theme: 'jungle', sky: 0x064e3b, jumpMult: 1.35 },
+    { id: 'lt_sunset', name: 'Inferno Skyscraper', subMode: 'fast_lava', subLabel: '🔥 1.5x Fast Lava!', theme: 'sunset', sky: 0x7c2d12, lavaMult: 1.5 },
+    { id: 'lt_classic', name: 'Cloudcastle Spire', subMode: 'classic', subLabel: '☁️ Sky Spire', theme: 'classic', sky: 0x60a5fa },
+    { id: 'lt_cosmic', name: 'Nebula Tower', subMode: 'low_grav', subLabel: '🌌 Cosmic Leap!', theme: 'cosmic', sky: 0x090d1f, gravityMult: 0.45 }
+  ],
+  bossfight: [
+    { id: 'bf_cyber', name: 'Cyber Mech Core', subMode: 'classic', subLabel: '🎯 Co-op Mega-Bot!', theme: 'cyber', sky: 0x1e1b4b },
+    { id: 'bf_volcano', name: 'Obsidian Forge', subMode: 'enraged', subLabel: '🌋 Fast Laser Boss!', theme: 'volcano', sky: 0x450a0a, bossSpeedMult: 1.4 },
+    { id: 'bf_glacier', name: 'Cryo Reactor', subMode: 'triple_coop', subLabel: '❄️ Permanent Triple-Shot!', theme: 'glacier', sky: 0x082f49 },
+    { id: 'bf_candy', name: 'Gumball Golem', subMode: 'bouncy_boss', subLabel: '🦘 Super-Jump Boss!', theme: 'candy', sky: 0x831843, jumpMult: 1.5 },
+    { id: 'bf_desert', name: 'Pharaoh Titan', subMode: 'classic', subLabel: '🏜️ Sand Colossus', theme: 'desert', sky: 0x78350f },
+    { id: 'bf_moon', name: 'Lunar Dreadnought', subMode: 'low_grav', subLabel: '🪐 Low-G Boss Raid!', theme: 'moon', sky: 0x0f172a, gravityMult: 0.45 },
+    { id: 'bf_jungle', name: 'Temple Guardian', subMode: 'triple_coop', subLabel: '🌴 Triple-Blaster Raid!', theme: 'jungle', sky: 0x064e3b },
+    { id: 'bf_sunset', name: 'Mecha Colosseum', subMode: 'enraged', subLabel: '🌅 Enraged Titan!', theme: 'sunset', sky: 0x7c2d12, bossSpeedMult: 1.35 },
+    { id: 'bf_classic', name: 'Arena Overlord', subMode: 'classic', subLabel: '🤖 Classic Boss Raid', theme: 'classic', sky: 0x312e81 },
+    { id: 'bf_cosmic', name: 'Galactic Emperor', subMode: 'enraged', subLabel: '🌌 Ultimate Boss!', theme: 'cosmic', sky: 0x090d1f, bossSpeedMult: 1.5 }
   ]
 };
 

@@ -1056,6 +1056,22 @@ export class SwarmRenderer {
     this.torsoMesh.castShadow = false;
     this.torsoMesh.receiveShadow = true;
 
+    // 1b. Instanced Head + Drawn Eyes so EVERY swarm bot has a crisp face!
+    this.headGeo = new THREE.SphereGeometry(0.46, 10, 8);
+    this.headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.08 });
+    this.headMesh = new THREE.InstancedMesh(this.headGeo, this.headMat, maxCount);
+    this.headMesh.count = 0;
+    this.headMesh.frustumCulled = false;
+
+    this.eyeGeo = new THREE.SphereGeometry(0.105, 8, 6);
+    this.eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.2 });
+    this.eyeLMesh = new THREE.InstancedMesh(this.eyeGeo, this.eyeMat, maxCount);
+    this.eyeRMesh = new THREE.InstancedMesh(this.eyeGeo, this.eyeMat, maxCount);
+    this.eyeLMesh.count = 0;
+    this.eyeRMesh.count = 0;
+    this.eyeLMesh.frustumCulled = false;
+    this.eyeRMesh.frustumCulled = false;
+
     // 2. Hover-Kart InstancedMesh
     this.kartGeo = new THREE.BoxGeometry(1.56, 0.44, 2.45);
     this.kartMat = new THREE.MeshStandardMaterial({
@@ -1083,6 +1099,9 @@ export class SwarmRenderer {
 
     if (this.scene) {
       this.scene.add(this.torsoMesh);
+      this.scene.add(this.headMesh);
+      this.scene.add(this.eyeLMesh);
+      this.scene.add(this.eyeRMesh);
       this.scene.add(this.kartMesh);
       this.scene.add(this.itRingMesh);
     }
@@ -1090,8 +1109,9 @@ export class SwarmRenderer {
 
   setMode(mode) {
     this.mode = mode || 'default';
-    this.kartMesh.visible = this.mode === 'kart';
-    if (this.mode !== 'kart') {
+    const isVeh = this.mode === 'kart' || this.mode === 'soccer';
+    this.kartMesh.visible = isVeh;
+    if (!isVeh) {
       this.kartMesh.count = 0;
     }
   }
@@ -1104,7 +1124,7 @@ export class SwarmRenderer {
   update(botList, scaleMult = 1, nowSec = 0) {
     const dummy = this._dummy;
     const color = this._color;
-    const isKart = this.mode === 'kart';
+    const isKart = this.mode === 'kart' || this.mode === 'soccer';
     const max = this.maxCount;
     const baseMult = scaleMult || 1;
     const len = botList ? botList.length : 0;
@@ -1121,18 +1141,44 @@ export class SwarmRenderer {
       const by = bot.y || 0;
       const bz = bot.z || 0;
       const yaw = bot.yaw || 0;
+      const sinY = Math.sin(yaw);
+      const cosY = Math.cos(yaw);
 
       color.set(bot.color || '#38bdf8');
 
       // Torso instance
-      dummy.position.set(bx, by + (isKart ? 1.35 : 1.04) * s, bz);
+      const torsoY = by + (isKart ? 1.12 : 0.86) * s;
+      dummy.position.set(bx, torsoY, bz);
       dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(s, s, s);
+      dummy.scale.set(s * 0.85, s * 0.78, s * 0.85);
       dummy.updateMatrix();
       this.torsoMesh.setMatrixAt(activeCount, dummy.matrix);
       this.torsoMesh.setColorAt(activeCount, color);
 
-      // Kart instance (only in kart mode)
+      // Head instance
+      const headY = by + (isKart ? 1.72 : 1.54) * s;
+      dummy.position.set(bx, headY, bz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      this.headMesh.setMatrixAt(activeCount, dummy.matrix);
+      this.headMesh.setColorAt(activeCount, color);
+
+      // Left & Right glossy eyes facing forward along yaw
+      const fwd = 0.41 * s;
+      const sideOff = 0.16 * s;
+      const eyeY = headY + 0.05 * s;
+      dummy.scale.set(s, s * 1.15, s * 0.7);
+
+      dummy.position.set(bx + sinY * fwd + cosY * sideOff, eyeY, bz + cosY * fwd - sinY * sideOff);
+      dummy.updateMatrix();
+      this.eyeLMesh.setMatrixAt(activeCount, dummy.matrix);
+
+      dummy.position.set(bx + sinY * fwd - cosY * sideOff, eyeY, bz + cosY * fwd + sinY * sideOff);
+      dummy.updateMatrix();
+      this.eyeRMesh.setMatrixAt(activeCount, dummy.matrix);
+
+      // Kart instance (only in kart/soccer mode)
       if (isKart) {
         dummy.position.set(bx, by + 0.42 * s, bz);
         dummy.rotation.set(0, yaw, 0);
@@ -1155,20 +1201,29 @@ export class SwarmRenderer {
       activeCount++;
     }
 
+    const vis = activeCount > 0;
     this.torsoMesh.count = activeCount;
-    this.torsoMesh.visible = activeCount > 0;
+    this.torsoMesh.visible = vis;
     this.torsoMesh.instanceMatrix.needsUpdate = true;
-    if (this.torsoMesh.instanceColor) {
-      this.torsoMesh.instanceColor.needsUpdate = true;
-    }
+    if (this.torsoMesh.instanceColor) this.torsoMesh.instanceColor.needsUpdate = true;
+
+    this.headMesh.count = activeCount;
+    this.headMesh.visible = vis;
+    this.headMesh.instanceMatrix.needsUpdate = true;
+    if (this.headMesh.instanceColor) this.headMesh.instanceColor.needsUpdate = true;
+
+    this.eyeLMesh.count = activeCount;
+    this.eyeRMesh.count = activeCount;
+    this.eyeLMesh.visible = vis;
+    this.eyeRMesh.visible = vis;
+    this.eyeLMesh.instanceMatrix.needsUpdate = true;
+    this.eyeRMesh.instanceMatrix.needsUpdate = true;
 
     if (isKart) {
       this.kartMesh.count = activeCount;
-      this.kartMesh.visible = activeCount > 0;
+      this.kartMesh.visible = vis;
       this.kartMesh.instanceMatrix.needsUpdate = true;
-      if (this.kartMesh.instanceColor) {
-        this.kartMesh.instanceColor.needsUpdate = true;
-      }
+      if (this.kartMesh.instanceColor) this.kartMesh.instanceColor.needsUpdate = true;
     } else {
       this.kartMesh.count = 0;
       this.kartMesh.visible = false;
@@ -1184,14 +1239,24 @@ export class SwarmRenderer {
   dispose() {
     if (this.scene) {
       this.scene.remove(this.torsoMesh);
+      this.scene.remove(this.headMesh);
+      this.scene.remove(this.eyeLMesh);
+      this.scene.remove(this.eyeRMesh);
       this.scene.remove(this.kartMesh);
       this.scene.remove(this.itRingMesh);
     }
     this.torsoMesh.dispose();
+    this.headMesh.dispose();
+    this.eyeLMesh.dispose();
+    this.eyeRMesh.dispose();
     this.kartMesh.dispose();
     this.itRingMesh.dispose();
     this.torsoGeo.dispose();
     this.torsoMat.dispose();
+    this.headGeo.dispose();
+    this.headMat.dispose();
+    this.eyeGeo.dispose();
+    this.eyeMat.dispose();
     this.kartGeo.dispose();
     this.kartMat.dispose();
     this.itRingGeo.dispose();

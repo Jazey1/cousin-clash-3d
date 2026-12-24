@@ -73,10 +73,49 @@ export const MINIGAMES = {
     hint: 'WASD Sprint on GREEN · FREEZE on RED · Reach the Finish Crown!',
     actionLabel: 'JUMP',
     boostLabel: 'SPRINT'
+  },
+  ctf: {
+    id: 'ctf',
+    name: 'Capture the Flag',
+    icon: '🚩',
+    duration: 60,
+    hint: 'WASD Move · Space Jump · Grab Enemy Flag & Return to Your Base!',
+    actionLabel: 'JUMP',
+    boostLabel: 'DASH'
+  },
+  soccer: {
+    id: 'soccer',
+    name: 'Rocket Car Soccer',
+    icon: '⚽',
+    duration: 65,
+    hint: 'W/S Gas/Brake · A/D Steer · Shift Boost · Ram the Ball Into Enemy Goal!',
+    actionLabel: 'BOOST',
+    boostLabel: 'DRIFT'
+  },
+  lavatower: {
+    id: 'lavatower',
+    name: 'Lava Rising Tower',
+    icon: '🌋',
+    duration: 55,
+    hint: 'WASD Move · Space Jump · Climb the Spiral Before the Lava Rises!',
+    actionLabel: 'JUMP',
+    boostLabel: 'DASH'
+  },
+  bossfight: {
+    id: 'bossfight',
+    name: 'Boss Fight Co-op',
+    icon: '🎯',
+    duration: 65,
+    hint: 'WASD Move · Click/Space Blast Mega-Bot · Dodge Lasers & Shockwaves!',
+    actionLabel: 'FIRE',
+    boostLabel: 'DASH'
   }
 };
 
-export const PARTY_ORDER = ['tag', 'kart', 'parkour', 'dodgeball', 'hexfall', 'koth', 'sumo', 'redlight'];
+export const PARTY_ORDER = [
+  'tag', 'kart', 'parkour', 'dodgeball', 'hexfall', 'koth',
+  'sumo', 'redlight', 'ctf', 'soccer', 'lavatower', 'bossfight'
+];
 
 export const COLORS = [
   '#38bdf8', // Sky

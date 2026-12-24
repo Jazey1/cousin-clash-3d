@@ -28,6 +28,20 @@ import { HEXFALL_TUNING, generateHexTiles } from './game/minigames/hexfall.js';
 import { KOTH_MAP, KOTH_TUNING } from './game/minigames/koth.js';
 import { SUMO_MAP, SUMO_TUNING } from './game/minigames/sumo.js';
 import { REDLIGHT_MAP, REDLIGHT_TUNING } from './game/minigames/redlight.js';
+import { CTF_MAP, CTF_TUNING } from './game/minigames/ctf.js';
+import { SOCCER_MAP, SOCCER_TUNING } from './game/minigames/soccer.js';
+import { LAVATOWER_MAP, LAVATOWER_TUNING } from './game/minigames/lavatower.js';
+import { BOSS_MAP, BOSS_TUNING } from './game/minigames/bossfight.js';
+import {
+  loadStats,
+  recordRoundStats,
+  getUnlockedBadges,
+  loadTouchPrefs,
+  saveTouchPrefs,
+  applyTouchPrefs,
+  toggleFullscreen,
+  getRoomQrUrl
+} from './game/extras.js';
 import { sfx } from './audio.js';
 
 const HEX_TILES = generateHexTiles();
@@ -48,6 +62,10 @@ const colorPicker = document.getElementById('color-picker');
 const hatPicker = document.getElementById('hat-picker');
 const visorPicker = document.getElementById('visor-picker');
 const trailPicker = document.getElementById('trail-picker');
+const statsBar = document.getElementById('stats-bar');
+const roomQrImg = document.getElementById('room-qr-img');
+const btnLobbyPlayground = document.getElementById('btn-lobby-playground');
+const btnShowLobbyMenu = document.getElementById('btn-show-lobby-menu');
 const roomCodeInput = document.getElementById('room-code-input');
 const lobbyError = document.getElementById('lobby-error');
 const displayRoomCode = document.getElementById('display-room-code');
@@ -63,6 +81,14 @@ let activeVariant = null;
 let potatoTimer = null;
 let sumoRadius = SUMO_MAP.baseRadius;
 let lightState = 'green';
+let ctfState = null;
+let ballState = null;
+let lavaY = LAVATOWER_TUNING.lavaStartY;
+let bossState = null;
+let teamScores = { red: 0, blue: 0 };
+let activeTwist = null;
+let lobbyPlaygroundMode = false;
+let kartPlace = 1;
 let kartMinimapPts = [];
 let spectateTargetId = null;
 let lastSnapshotPlayers = [];
@@ -85,6 +111,16 @@ const admEarthquake = document.getElementById('adm-earthquake');
 const admMagnet = document.getElementById('adm-magnet');
 const admLava = document.getElementById('adm-lava');
 const btnMusic = document.getElementById('btn-music');
+const btnFullscreen = document.getElementById('btn-fullscreen');
+const btnTouchSettings = document.getElementById('btn-touch-settings');
+const touchSettingsMenu = document.getElementById('touch-settings-menu');
+const btnLeftHanded = document.getElementById('btn-left-handed');
+const bossHpWrap = document.getElementById('boss-hp-wrap');
+const bossHpFill = document.getElementById('boss-hp-fill');
+const bossHpLabel = document.getElementById('boss-hp-label');
+const teamScorePill = document.getElementById('team-score-pill');
+const kartPlaceBadge = document.getElementById('kart-place-badge');
+const twistBanner = document.getElementById('twist-banner');
 const fxSpeedlines = document.getElementById('fx-speedlines');
 const fxVignette = document.getElementById('fx-vignette');
 const redlightBanner = document.getElementById('redlight-banner');
@@ -93,6 +129,22 @@ const btnSpectateNext = document.getElementById('btn-spectate-next');
 const minimapCanvas = document.getElementById('minimap-canvas');
 const minimap = minimapCanvas ? new Minimap(minimapCanvas) : null;
 let selectedMode = 'party';
+
+let touchPrefs = loadTouchPrefs();
+applyTouchPrefs(touchPrefs);
+
+function renderStatsBar() {
+  if (!statsBar) return;
+  const s = loadStats();
+  const badges = getUnlockedBadges(s);
+  statsBar.innerHTML = `
+    <span class="stat-pill">🏆 ${s.wins} Wins</span>
+    <span class="stat-pill">🎮 ${s.gamesPlayed} Played</span>
+    <span class="stat-pill">⭐ Best ${s.bestScore}</span>
+    ${badges.slice(0, 3).map((b) => `<span class="stat-badge">${b}</span>`).join('')}
+  `;
+}
+renderStatsBar();
 
 let admin = {
   gravityMult: 1,
@@ -294,6 +346,7 @@ renderer.toneMappingExposure = 1.12;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.debug.checkShaderErrors = false;
 canvasContainer.appendChild(renderer.domElement);
 
 // 3-Point Stylized Lighting (fast & vibrant on laptops + iPads!)
@@ -439,7 +492,7 @@ function syncAvatars(players) {
 
   let botIdx = 0;
   for (const p of players) {
-    const useSwarm = Boolean(p.isBot && botIdx >= 12);
+    const useSwarm = Boolean(p.isBot && botIdx >= 20);
     if (p.isBot) botIdx += 1;
     if (useSwarm) {
       if (avatars.has(p.id)) {
@@ -469,6 +522,13 @@ function renderLobbyRoom(room) {
   displayRoomCode.textContent = room.code;
   hudRoomCode.textContent = room.code;
   playerCountEl.textContent = room.players.length;
+  if (roomQrImg) {
+    const qrUrl = getRoomQrUrl(room.code);
+    if (roomQrImg.dataset.code !== room.code) {
+      roomQrImg.dataset.code = room.code;
+      roomQrImg.src = qrUrl;
+    }
+  }
 
   playerListEl.innerHTML = '';
   for (const p of room.players) {
@@ -490,7 +550,12 @@ function renderLobbyRoom(room) {
 
   if (room.phase === 'lobby') {
     phase = 'lobby';
-    lobbyOverlay.classList.remove('hidden');
+    currentMode = 'lobby';
+    syncAvatars(room.players);
+    if (!lobbyPlaygroundMode) {
+      lobbyOverlay.classList.remove('hidden');
+      btnShowLobbyMenu?.classList.add('hidden');
+    }
     hud.classList.add('hidden');
     podiumOverlay.classList.add('hidden');
   }
@@ -595,13 +660,31 @@ function handleServerMessage(msg) {
     return;
   }
 
+  if (msg.type === 'lobby_snap' && phase === 'lobby') {
+    for (const a of msg.cp || []) {
+      if (a[0] !== myId) {
+        remoteTargets.set(a[0], { x: a[1], y: a[2], z: a[3], yaw: a[4], isIt: false, onHill: false, eliminated: false });
+      }
+    }
+    return;
+  }
+
   if (msg.type === 'round_start') {
+    lobbyPlaygroundMode = false;
+    btnShowLobbyMenu?.classList.add('hidden');
     currentRoom = msg.room;
     currentMode = msg.minigame;
     activeVariant = msg.variant || null;
     potatoTimer = null;
     sumoRadius = SUMO_MAP.baseRadius;
     lightState = 'green';
+    ctfState = null;
+    ballState = { x: 0, y: SOCCER_TUNING.ballRadius, z: 0, vx: 0, vz: 0 };
+    lavaY = LAVATOWER_TUNING.lavaStartY;
+    bossState = null;
+    teamScores = { red: 0, blue: 0 };
+    activeTwist = null;
+    kartPlace = 1;
     spectateTargetId = null;
     if (currentMode === 'kart') {
       setActiveKartCircuit(activeVariant?.track || 'hockenheim');
@@ -620,6 +703,11 @@ function handleServerMessage(msg) {
     podiumOverlay.classList.add('hidden');
     hud.classList.remove('hidden');
     btnSpectateNext?.classList.add('hidden');
+    bossHpWrap?.classList.toggle('hidden', currentMode !== 'bossfight');
+    teamScorePill?.classList.toggle('hidden', currentMode !== 'ctf' && currentMode !== 'soccer');
+    kartPlaceBadge?.classList.toggle('hidden', currentMode !== 'kart');
+    twistBanner?.classList.add('hidden');
+    if (teamScorePill) teamScorePill.textContent = '🔴 0 — 0 🔵';
 
     hudGameIcon.textContent = mg.icon;
     hudGameTitle.textContent = activeVariant ? `${mg.name} — ${activeVariant.name}` : mg.name;
@@ -628,9 +716,10 @@ function handleServerMessage(msg) {
     boostLabel.textContent = mg.boostLabel;
     touchBtnAction.textContent = mg.actionLabel;
     touchBtnBoost.textContent = mg.boostLabel;
-    standardTouchControls?.classList.toggle('hidden', currentMode === 'kart');
-    kartTouchControls?.classList.toggle('hidden', currentMode !== 'kart');
-    reticle.visible = currentMode === 'dodgeball' && !isTouchDevice;
+    const useKartTouch = currentMode === 'kart' || currentMode === 'soccer';
+    standardTouchControls?.classList.toggle('hidden', useKartTouch);
+    kartTouchControls?.classList.toggle('hidden', !useKartTouch);
+    reticle.visible = (currentMode === 'dodgeball' || currentMode === 'bossfight') && !isTouchDevice;
     tagDangerArrow.visible = false;
     updateRedlightBanner('green');
 
@@ -721,6 +810,30 @@ function handleServerMessage(msg) {
       local.z = REDLIGHT_MAP.startZ - Math.floor(idx / 8) * 2.4;
       local.y = 0;
       local.yaw = Math.PI;
+    } else if (currentMode === 'ctf') {
+      const isRed = idx % 2 === 0;
+      local.x = isRed ? -24 : 24;
+      local.z = ((Math.floor(idx / 2) % 5) - 2) * 3.5;
+      local.y = 0;
+      local.yaw = isRed ? Math.PI / 2 : -Math.PI / 2;
+    } else if (currentMode === 'soccer') {
+      const isRed = idx % 2 === 0;
+      local.x = isRed ? -22 : 22;
+      local.z = ((Math.floor(idx / 2) % 5) - 2) * 4.2;
+      local.y = 0.35;
+      local.yaw = isRed ? Math.PI / 2 : -Math.PI / 2;
+    } else if (currentMode === 'lavatower') {
+      const a = (idx / Math.max(1, total)) * Math.PI * 2;
+      local.x = Math.cos(a) * 3.5;
+      local.z = Math.sin(a) * 3.5;
+      local.y = 0.5;
+      local.yaw = a;
+    } else if (currentMode === 'bossfight') {
+      const a = (idx / Math.max(1, total)) * Math.PI * 2;
+      local.x = Math.cos(a) * 20;
+      local.z = Math.sin(a) * 20;
+      local.y = 0;
+      local.yaw = a + Math.PI;
     }
 
     sfx.setMusicUrgent(false);
@@ -748,6 +861,26 @@ function handleServerMessage(msg) {
   }
 
   if (msg.type === 'event') {
+    if (msg.event === 'goal') {
+      sfx.victory();
+      triggerHitFlash(0.6);
+      world.spawnBurst(msg.x || 0, 3, msg.z || 0, msg.team === 'red' ? 0xef4444 : 0x38bdf8, 32);
+      showBanner(`⚽ GOAL!! ${msg.scorerName} SCORES!`, 1800);
+      return;
+    }
+    if (msg.event === 'twist') {
+      activeTwist = msg.id || null;
+      if (twistBanner) {
+        if (msg.id && msg.label) {
+          twistBanner.textContent = msg.label;
+          twistBanner.classList.remove('hidden');
+          sfx.checkpoint();
+        } else {
+          twistBanner.classList.add('hidden');
+        }
+      }
+      return;
+    }
     if (msg.event === 'emote') {
       const av = avatars.get(msg.playerId);
       if (av && av.showEmote) av.showEmote(msg.text);
@@ -761,14 +894,20 @@ function handleServerMessage(msg) {
       else if (lightState === 'green') sfx.greenLight();
       return;
     }
-    if (msg.event === 'rl_zap') {
-      local.z = msg.z;
-      local.vx = 0;
-      local.vz = 0;
-      sfx.hit();
-      triggerHitFlash(0.65);
-      world.spawnBurst(local.x, 1.2, local.z, 0xef4444, 22);
-      showBanner('🔴 ZAPPED! MOVED ON RED LIGHT!', 1400);
+    if (msg.event === 'rl_elim' || msg.event === 'rl_zap') {
+      if (msg.playerId === myId || msg.event === 'rl_zap') {
+        local.eliminated = true;
+        local.vx = 0;
+        local.vz = 0;
+        sfx.hit();
+        triggerHitFlash(0.85);
+        world.spawnBurst(local.x, 1.2, local.z, 0xef4444, 28);
+        btnSpectateNext?.classList.remove('hidden');
+        showBanner('💀 CAUGHT MOVING ON RED LIGHT — ELIMINATED!', 2000);
+      } else {
+        world.spawnBurst(msg.x || 0, 1.2, msg.z || 0, 0xef4444, 18);
+        showBanner(`🔴 ${msg.name || 'COUSIN'} ELIMINATED!`, 1100);
+      }
       return;
     }
     if (msg.event === 'meteor_shower') {
@@ -886,6 +1025,24 @@ function handleServerMessage(msg) {
     }
     if (typeof msg.potatoTimer === 'number') potatoTimer = msg.potatoTimer;
     if (typeof msg.sumoRadius === 'number') sumoRadius = msg.sumoRadius;
+    if (msg.ctf) ctfState = msg.ctf;
+    if (msg.ball) ballState = msg.ball;
+    if (typeof msg.lavaY === 'number') lavaY = msg.lavaY;
+    if (msg.boss) {
+      bossState = msg.boss;
+      if (bossHpFill && bossState.maxHp > 0) {
+        const pct = Math.max(0, Math.min(100, (bossState.hp / bossState.maxHp) * 100));
+        bossHpFill.style.width = `${pct}%`;
+        if (bossHpLabel) bossHpLabel.textContent = `🤖 MEGA-BOT HP: ${bossState.hp} / ${bossState.maxHp}`;
+      }
+    }
+    if (msg.teamScores) {
+      teamScores = msg.teamScores;
+      if (teamScorePill) {
+        const tStr = `🔴 ${teamScores.red} — ${teamScores.blue} 🔵`;
+        if (teamScorePill.textContent !== tStr) teamScorePill.textContent = tStr;
+      }
+    }
     if (msg.lightState && msg.lightState !== lightState) {
       lightState = msg.lightState;
       updateRedlightBanner(lightState);
@@ -1059,6 +1216,15 @@ function handleServerMessage(msg) {
     if (mmNow - (handleServerMessage._lastLb || 0) >= 240) {
       handleServerMessage._lastLb = mmNow;
       renderLeaderboard(decodedPlayers);
+      if (currentMode === 'kart' && kartPlaceBadge) {
+        const sortedKart = [...decodedPlayers].sort((a, b) => (b.lap * 100 + b.score * 0.01) - (a.lap * 100 + a.score * 0.01));
+        const pos = Math.max(1, sortedKart.findIndex((p) => p.id === myId) + 1);
+        kartPlace = pos;
+        const suffix = pos === 1 ? 'ST' : (pos === 2 ? 'ND' : (pos === 3 ? 'RD' : 'TH'));
+        kartPlaceBadge.textContent = `${pos}${suffix}`;
+        kartPlaceBadge.classList.remove('place-1', 'place-2', 'place-3');
+        if (pos <= 3) kartPlaceBadge.classList.add(`place-${pos}`);
+      }
     }
     updateHudStatus();
     return;
@@ -1070,8 +1236,19 @@ function handleServerMessage(msg) {
     sfx.victory();
     tagDangerArrow.visible = false;
     redlightBanner?.classList.add('hidden');
+    bossHpWrap?.classList.add('hidden');
+    teamScorePill?.classList.add('hidden');
+    kartPlaceBadge?.classList.add('hidden');
+    twistBanner?.classList.add('hidden');
     btnSpectateNext?.classList.add('hidden');
     fxSpeedlines?.classList.remove('active');
+
+    // Record persistent cousin stats & badges!
+    const myRow = (msg.standings || []).find((s) => s.id === myId);
+    if (myRow) {
+      recordRoundStats({ score: myRow.score || 0, won: msg.standings[0]?.id === myId });
+      renderStatsBar();
+    }
 
     // Build 3D Interactive Victory Podium Stage behind the overlay!
     world.build('podium');
@@ -1235,6 +1412,17 @@ function updateHudStatus() {
     txt = local.eliminated ? '💀 KNOCKED OUT — SPECTATING' : `🥋 RING: ${Math.round(sumoRadius)}m · E / CLICK SUMO SLAM!`;
   } else if (currentMode === 'redlight') {
     txt = local.finished ? '🏆 CROSSED THE FINISH LINE!' : `🚦 CHECKPOINT ${local.checkpoint} / 3 · FREEZE ON RED!`;
+  } else if (currentMode === 'ctf') {
+    const carrying = ctfState && (ctfState.red?.carrier === myId || ctfState.blue?.carrier === myId);
+    txt = carrying ? '🚩 YOU HAVE THE FLAG! RUN BACK TO YOUR BASE!' : '🚩 STEAL ENEMY FLAG & RETURN TO BASE!';
+  } else if (currentMode === 'soccer') {
+    txt = `⚽ ROCKET SOCCER · RED ${teamScores.red} - ${teamScores.blue} BLUE · RAM THE BALL!`;
+  } else if (currentMode === 'lavatower') {
+    txt = local.eliminated ? '🌋 MELTED — SPECTATING' : `🌋 CLIMB HIGHER! LAVA AT ${Math.max(0, Math.round(lavaY))}m`;
+  } else if (currentMode === 'bossfight') {
+    const hpPct = bossState ? Math.max(0, Math.round((bossState.hp / Math.max(1, bossState.maxHp)) * 100)) : 100;
+    const buff = now < local.tripleShotUntil ? ' 🌟 TRIPLE-SHOT!' : '';
+    txt = (bossState && bossState.hp <= 0) ? '🏆 MEGA-BOT DEFEATED!' : `🎯 BLAST MEGA-BOT (${hpPct}% HP) · DODGE LASERS!${buff}`;
   }
   if (txt !== lastHudStatusText) {
     lastHudStatusText = txt;
@@ -1441,6 +1629,66 @@ btnMusic?.addEventListener('click', () => {
   btnMusic.textContent = mMuted ? '🔕' : '🎵';
 });
 
+btnFullscreen?.addEventListener('click', () => {
+  toggleFullscreen();
+});
+
+function syncTouchSettingsUI() {
+  if (!touchSettingsMenu) return;
+  touchSettingsMenu.querySelectorAll('[data-tscale]').forEach((b) => {
+    b.classList.toggle('active', Math.abs(Number(b.dataset.tscale) - (touchPrefs.scale || 1)) < 0.05);
+  });
+  if (btnLeftHanded) {
+    btnLeftHanded.classList.toggle('active', Boolean(touchPrefs.leftHanded));
+    btnLeftHanded.textContent = touchPrefs.leftHanded ? 'ON' : 'OFF';
+  }
+}
+syncTouchSettingsUI();
+
+btnTouchSettings?.addEventListener('click', () => {
+  touchSettingsMenu?.classList.toggle('hidden');
+  syncTouchSettingsUI();
+});
+
+touchSettingsMenu?.querySelectorAll('[data-tscale]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    touchPrefs.scale = Number(btn.dataset.tscale) || 1;
+    saveTouchPrefs(touchPrefs);
+    applyTouchPrefs(touchPrefs);
+    syncTouchSettingsUI();
+  });
+});
+
+btnLeftHanded?.addEventListener('click', () => {
+  touchPrefs.leftHanded = !touchPrefs.leftHanded;
+  saveTouchPrefs(touchPrefs);
+  applyTouchPrefs(touchPrefs);
+  syncTouchSettingsUI();
+});
+
+btnLobbyPlayground?.addEventListener('click', () => {
+  lobbyPlaygroundMode = true;
+  lobbyOverlay.classList.add('hidden');
+  btnShowLobbyMenu?.classList.remove('hidden');
+  if (isTouchDevice) {
+    touchControls.classList.remove('hidden');
+    standardTouchControls?.classList.remove('hidden');
+    kartTouchControls?.classList.add('hidden');
+    touchBtnAction.textContent = 'JUMP';
+    touchBtnBoost.textContent = 'BOOST';
+  }
+  showBanner('🏃 3D LOBBY PLAYGROUND! RUN AROUND WHILE WAITING!', 1800);
+});
+
+btnShowLobbyMenu?.addEventListener('click', () => {
+  lobbyPlaygroundMode = false;
+  btnShowLobbyMenu?.classList.add('hidden');
+  if (phase === 'lobby') {
+    lobbyOverlay.classList.remove('hidden');
+    touchControls.classList.add('hidden');
+  }
+});
+
 emoteBar?.querySelectorAll('.emote-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const text = btn.dataset.emote || '🔥';
@@ -1465,15 +1713,20 @@ btnSpectateNext?.addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   if (document.activeElement?.tagName === 'INPUT') return;
   keys[e.code] = true;
+  if (phase === 'lobby' && lobbyPlaygroundMode) {
+    if (e.code === 'Space') { e.preventDefault(); tryJump(); }
+    return;
+  }
   if (phase !== 'playing') return;
   if (e.code === 'Space') {
     e.preventDefault();
-    if (currentMode === 'dodgeball') fireBlaster();
-    else if (currentMode === 'tag' || currentMode === 'parkour' || currentMode === 'hexfall' || currentMode === 'koth' || currentMode === 'sumo' || currentMode === 'redlight') tryJump();
+    if (currentMode === 'dodgeball' || currentMode === 'bossfight') fireBlaster();
+    else if (currentMode === 'tag' || currentMode === 'parkour' || currentMode === 'hexfall' || currentMode === 'koth' || currentMode === 'sumo' || currentMode === 'redlight' || currentMode === 'ctf' || currentMode === 'lavatower') tryJump();
   }
   if (e.code === 'KeyE') {
     if (currentMode === 'koth' || currentMode === 'sumo') triggerPulse();
     else if (currentMode === 'kart') useKartItem();
+    else if (currentMode === 'bossfight') tryJump();
   }
 });
 
@@ -1486,9 +1739,9 @@ window.addEventListener('mousemove', (e) => {
 
 window.addEventListener('mousedown', (e) => {
   if (e.button !== 0 || phase !== 'playing') return;
-  if (e.target.closest('.overlay') || e.target.closest('.hud-pill') || e.target.closest('.switch-game-menu') || e.target.closest('.kart-item-slot') || e.target.closest('.admin-panel') || e.target.closest('.emote-bar') || e.target.closest('.spectate-btn')) return;
+  if (e.target.closest('.overlay') || e.target.closest('.hud-pill') || e.target.closest('.switch-game-menu') || e.target.closest('.kart-item-slot') || e.target.closest('.admin-panel') || e.target.closest('.emote-bar') || e.target.closest('.spectate-btn') || e.target.closest('.touch-settings-menu')) return;
   mouseDown = true;
-  if (currentMode === 'dodgeball') fireBlaster();
+  if (currentMode === 'dodgeball' || currentMode === 'bossfight') fireBlaster();
   else if (currentMode === 'koth' || currentMode === 'sumo') triggerPulse();
   else if (currentMode === 'kart') useKartItem();
 });
@@ -1545,9 +1798,10 @@ function updateJoystick(touch) {
 
 touchBtnAction.addEventListener('touchstart', (e) => {
   e.preventDefault();
+  if (phase === 'lobby' && lobbyPlaygroundMode) { tryJump(); return; }
   if (phase !== 'playing') return;
-  if (currentMode === 'dodgeball') { aimAtNearestIfTouch(); fireBlaster(); }
-  else if (currentMode === 'kart') keys.Space = true;
+  if (currentMode === 'dodgeball' || currentMode === 'bossfight') { aimAtNearestIfTouch(); fireBlaster(); }
+  else if (currentMode === 'kart' || currentMode === 'soccer') keys.Space = true;
   else if (currentMode === 'koth' || currentMode === 'sumo') triggerPulse();
   else tryJump();
 }, { passive: false });
@@ -1556,7 +1810,7 @@ touchBtnAction.addEventListener('touchcancel', () => { keys.Space = false; });
 
 touchBtnBoost.addEventListener('touchstart', (e) => {
   e.preventDefault();
-  if (currentMode === 'koth') { tryJump(); return; }
+  if (currentMode === 'koth' || currentMode === 'bossfight') { tryJump(); return; }
   keys.ShiftLeft = true;
 }, { passive: false });
 touchBtnBoost.addEventListener('touchend', () => { keys.ShiftLeft = false; });
@@ -1578,6 +1832,10 @@ kartBtnItem?.addEventListener('click', useKartItem);
 
 function aimAtNearestIfTouch() {
   if (!isTouchDevice) return;
+  if (currentMode === 'bossfight' && bossState) {
+    local.yaw = Math.atan2(bossState.x - local.x, bossState.z - local.z);
+    return;
+  }
   let best = null;
   let bestDist = 28;
   for (const [id, av] of avatars) {
@@ -1602,7 +1860,13 @@ function tryJump() {
             ? SUMO_TUNING.jumpVelocity
             : currentMode === 'redlight'
               ? REDLIGHT_TUNING.jumpVelocity
-              : TAG_TUNING.jumpVelocity;
+              : currentMode === 'ctf'
+                ? CTF_TUNING.jumpVelocity
+                : currentMode === 'lavatower'
+                  ? LAVATOWER_TUNING.jumpVelocity
+                  : currentMode === 'bossfight'
+                    ? BOSS_TUNING.jumpVelocity
+                    : TAG_TUNING.jumpVelocity;
     local.vy = (zeroG ? 6.5 : baseJump) * (admin.jumpMult || 1) * (activeVariant?.jumpMult || 1);
     local.grounded = false;
     coyoteTimer = 0;
@@ -1662,16 +1926,20 @@ function getMoveInput(dt = 0.016) {
   return { ix, iz };
 }
 
+let lastBoostPct = -1;
 function updateBoost(dt) {
   if (admin.infBoost) {
     local.boostEnergy = 1.0;
-    const wantBoost = (keys.ShiftLeft || keys.ShiftRight || (currentMode === 'kart' && keys.Space));
+    const wantBoost = (keys.ShiftLeft || keys.ShiftRight || ((currentMode === 'kart' || currentMode === 'soccer') && keys.Space));
     if (wantBoost && !local.boosting) sfx.boost();
     local.boosting = wantBoost;
-    boostFill.style.width = '100%';
+    if (lastBoostPct !== 100) {
+      lastBoostPct = 100;
+      boostFill.style.transform = 'scaleX(1)';
+    }
     return;
   }
-  const wantBoost = (keys.ShiftLeft || keys.ShiftRight || (currentMode === 'kart' && keys.Space));
+  const wantBoost = (keys.ShiftLeft || keys.ShiftRight || ((currentMode === 'kart' || currentMode === 'soccer') && keys.Space));
   if (wantBoost && local.boostEnergy > 0.05) {
     if (!local.boosting) sfx.boost();
     local.boosting = true;
@@ -1680,7 +1948,11 @@ function updateBoost(dt) {
     local.boosting = false;
     local.boostEnergy = Math.min(1, local.boostEnergy + dt * 0.28);
   }
-  boostFill.style.width = `${Math.round(local.boostEnergy * 100)}%`;
+  const pct = Math.round(local.boostEnergy * 100);
+  if (pct !== lastBoostPct) {
+    lastBoostPct = pct;
+    boostFill.style.transform = `scaleX(${pct / 100})`;
+  }
 }
 
 function resolveBoxCollisions(obstacles, prevY, radius = 0.72) {
@@ -1726,19 +1998,22 @@ function resolvePlayerCollisions(baseDist = 1.32) {
 }
 
 function stepLocalPhysics(rawDt) {
-  if (phase !== 'playing') return;
+  const isLobbyPlay = phase === 'lobby' && lobbyPlaygroundMode;
+  if (phase !== 'playing' && !isLobbyPlay) return;
   if (local.frozen) return;
   const variantSpeed = activeVariant?.speedMult || 1;
   const variantGrav = activeVariant?.gravityMult ?? 1;
-  const dt = Math.min(0.12, rawDt * (admin.speedMult || 1) * variantSpeed);
-  const gravMult = (admin.gravityMult ?? 1) * variantGrav;
+  const twistSpeed = activeTwist === 'speed_surge' ? 1.32 : 1;
+  const twistGrav = activeTwist === 'low_grav' ? 0.42 : 1;
+  const dt = Math.min(0.12, rawDt * (admin.speedMult || 1) * variantSpeed * twistSpeed);
+  const gravMult = (admin.gravityMult ?? 1) * variantGrav * twistGrav;
   if (local.stunTimer > 0) { local.stunTimer -= dt; return; }
 
   const now = performance.now();
   updateBoost(rawDt);
   const { ix, iz } = getMoveInput(rawDt);
 
-  if (currentMode === 'tag') {
+  if (currentMode === 'tag' || isLobbyPlay) {
     const baseSpeed = local.isIt ? TAG_TUNING.itSpeed : TAG_TUNING.normalSpeed;
     const orbMult = now < local.speedBoostUntil ? 1.32 : 1.0;
     const spd = baseSpeed * (local.boosting ? TAG_TUNING.boostMult : 1.0) * orbMult;
@@ -1850,16 +2125,38 @@ function stepLocalPhysics(rawDt) {
         local.driftTier = 0;
       }
 
-      const maxSpeed = isStar
+      const maxSpeed = (isStar
         ? KART_TUNING.padBoostSpeed + 6
         : isShroom
           ? KART_TUNING.padBoostSpeed + 4
           : local.boosting
             ? KART_TUNING.boostMaxSpeed
-            : KART_TUNING.maxSpeed;
-      local.speed += accel * KART_TUNING.accel * dt;
+            : KART_TUNING.maxSpeed);
+
+      // Slipstream / Drafting behind another kart!
+      let drafting = false;
+      if (local.speed > 14) {
+        const fwdX = Math.sin(local.yaw);
+        const fwdZ = Math.cos(local.yaw);
+        for (const [id, av] of avatars) {
+          if (id === myId || !av.root.visible) continue;
+          const dx = av.root.position.x - local.x;
+          const dz = av.root.position.z - local.z;
+          const fwdDist = dx * fwdX + dz * fwdZ;
+          const sideDist = Math.abs(dx * (-fwdZ) + dz * fwdX);
+          if (fwdDist > 2.5 && fwdDist < 14 && sideDist < 2.4) {
+            drafting = true;
+            break;
+          }
+        }
+      }
+      const effMaxSpeed = drafting ? maxSpeed + 5.5 : maxSpeed;
+      local.speed += (accel * KART_TUNING.accel + (drafting ? 18 : 0)) * dt;
       local.speed *= Math.pow(0.28, dt);
-      local.speed = Math.max(-14, Math.min(maxSpeed, local.speed));
+      local.speed = Math.max(-14, Math.min(effMaxSpeed, local.speed));
+      if (drafting && Math.random() < dt * 16) {
+        world.spawnTrailSpark(local.x, local.y + 0.5, local.z, 0x38bdf8);
+      }
 
       const driftTurnBonus = local.driftDir !== 0 ? 1.28 : 1;
       const turnRate = KART_TUNING.turnRate * (local.speed >= 0 ? 1 : -1) * ((admin.iceFloor || activeVariant?.iceFloor) ? 1.32 : 1) * driftTurnBonus;
@@ -1955,7 +2252,17 @@ function stepLocalPhysics(rawDt) {
             const frenzyPool = KART_POWERUPS.filter((p) => p.id === 'star' || p.id === 'shell');
             local.heldItem = frenzyPool[Math.floor(Math.random() * frenzyPool.length)] || KART_POWERUPS[0];
           } else {
-            local.heldItem = KART_POWERUPS[Math.floor(Math.random() * KART_POWERUPS.length)];
+            const totalRacers = Math.max(2, lastSnapshotPlayers.length);
+            const r = Math.random();
+            let pickId = 'mushroom';
+            if (kartPlace === 1) {
+              pickId = r < 0.65 ? 'banana' : 'shell';
+            } else if (kartPlace >= Math.ceil(totalRacers / 2)) {
+              pickId = r < 0.55 ? 'star' : (r < 0.90 ? 'mushroom' : 'shell');
+            } else {
+              pickId = r < 0.35 ? 'mushroom' : (r < 0.65 ? 'shell' : (r < 0.85 ? 'banana' : 'star'));
+            }
+            local.heldItem = KART_POWERUPS.find((p) => p.id === pickId) || KART_POWERUPS[0];
           }
           updateKartItemUI();
           sfx.checkpoint();
@@ -2270,6 +2577,7 @@ function stepLocalPhysics(rawDt) {
       coyoteTimer = Math.max(0, coyoteTimer - dt);
     }
   } else if (currentMode === 'redlight') {
+    if (local.eliminated) return;
     const spd = REDLIGHT_TUNING.moveSpeed * (local.boosting ? REDLIGHT_TUNING.boostMult : 1.0);
     const prevY = local.y;
     local.x += ix * spd * dt;
@@ -2297,6 +2605,155 @@ function stepLocalPhysics(rawDt) {
       local.grounded = false;
       coyoteTimer = Math.max(0, coyoteTimer - dt);
     }
+  } else if (currentMode === 'ctf') {
+    const carrying = ctfState && (ctfState.red?.carrier === myId || ctfState.blue?.carrier === myId);
+    const spd = CTF_TUNING.moveSpeed * (local.boosting ? CTF_TUNING.boostMult : 1.0) * (carrying ? CTF_TUNING.carrierSpeedMult : 1.0);
+    const prevY = local.y;
+    local.x += ix * spd * dt;
+    local.z += iz * spd * dt;
+    if (Math.hypot(ix, iz) > 0.1) local.yaw = Math.atan2(ix, iz);
+    resolvePlayerCollisions(1.26);
+    let floorY = resolveBoxCollisions(CTF_MAP.obstacles, prevY, 0.72);
+    local.x = Math.max(-CTF_MAP.halfX + 1, Math.min(CTF_MAP.halfX - 1, local.x));
+    local.z = Math.max(-CTF_MAP.halfZ + 1, Math.min(CTF_MAP.halfZ - 1, local.z));
+
+    local.vy -= CTF_TUNING.gravity * gravMult * dt;
+    if (gravMult === 0) local.vy *= Math.pow(0.45, dt);
+    local.y = Math.min(26, local.y + local.vy * dt);
+    floorY = resolveBoxCollisions(CTF_MAP.obstacles, prevY, 0.72);
+    if (local.y <= floorY) {
+      local.y = floorY;
+      local.vy = 0;
+      local.grounded = true;
+      coyoteTimer = 0.1;
+    } else {
+      local.grounded = false;
+      coyoteTimer = Math.max(0, coyoteTimer - dt);
+    }
+    for (const jp of CTF_MAP.jumpPads) {
+      if (Math.hypot(local.x - jp.x, local.z - jp.z) < jp.r && local.y < 1.0) {
+        local.vy = jp.power;
+        local.grounded = false;
+        sfx.bounce();
+        world.spawnBurst(jp.x, 0.5, jp.z, 0xfacc15, 10);
+      }
+    }
+  } else if (currentMode === 'soccer') {
+    const accel = (keys.KeyW || keys.ArrowUp || (joy.active && joy.y < -0.2)) ? 1 : ((keys.KeyS || keys.ArrowDown || (joy.active && joy.y > 0.2)) ? -0.65 : 0);
+    const steer = ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) - ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - (joy.active ? joy.x : 0);
+    const maxSpeed = local.boosting ? SOCCER_TUNING.boostMaxSpeed : SOCCER_TUNING.maxSpeed;
+    local.speed += accel * SOCCER_TUNING.accel * dt;
+    local.speed *= Math.pow(0.24, dt);
+    local.speed = Math.max(-14, Math.min(maxSpeed, local.speed));
+    local.yaw += steer * SOCCER_TUNING.turnRate * (local.speed >= 0 ? 1 : -1) * dt;
+    local.vx = Math.sin(local.yaw) * local.speed;
+    local.vz = Math.cos(local.yaw) * local.speed;
+    local.x = Math.max(-SOCCER_MAP.halfX + 1.4, Math.min(SOCCER_MAP.halfX - 1.4, local.x + local.vx * dt));
+    local.z = Math.max(-SOCCER_MAP.halfZ + 1.4, Math.min(SOCCER_MAP.halfZ - 1.4, local.z + local.vz * dt));
+    local.y = 0.35 + Math.sin(serverTime * 8) * 0.05;
+    for (const bp of SOCCER_MAP.boostPads) {
+      if (Math.hypot(local.x - bp.x, local.z - bp.z) < 2.6) {
+        local.boostEnergy = Math.min(1, local.boostEnergy + 0.45);
+        local.speed = Math.min(SOCCER_TUNING.boostMaxSpeed + 5, local.speed + 9);
+        sfx.boost();
+      }
+    }
+  } else if (currentMode === 'lavatower') {
+    if (local.eliminated) return;
+    const spd = LAVATOWER_TUNING.moveSpeed * (local.boosting ? LAVATOWER_TUNING.boostMult : 1.0);
+    local.x += ix * spd * dt;
+    local.z += iz * spd * dt;
+    resolvePlayerCollisions(1.2);
+    if (Math.hypot(ix, iz) > 0.1) local.yaw = Math.atan2(ix, iz);
+
+    local.vy -= LAVATOWER_TUNING.gravity * gravMult * dt;
+    if (gravMult === 0) local.vy *= Math.pow(0.45, dt);
+    local.y = Math.min(44, local.y + local.vy * dt);
+
+    let landed = false;
+    for (const p of LAVATOWER_MAP.platforms) {
+      const hw = p.w / 2 + 0.45;
+      const hd = p.d / 2 + 0.45;
+      if (Math.abs(local.x - p.x) <= hw && Math.abs(local.z - p.z) <= hd) {
+        if (local.y <= p.y + 0.4 && local.y >= p.y - 1.3 && local.vy <= 0) {
+          local.y = p.y;
+          local.vy = 0;
+          local.grounded = true;
+          coyoteTimer = 0.12;
+          landed = true;
+          break;
+        }
+      }
+    }
+    if (!landed) {
+      local.grounded = false;
+      coyoteTimer = Math.max(0, coyoteTimer - dt);
+    }
+    for (const jp of LAVATOWER_MAP.jumpPads) {
+      if (Math.hypot(local.x - jp.x, local.z - jp.z) < jp.r && Math.abs(local.y - jp.y) < 1.3) {
+        local.vy = jp.power;
+        local.grounded = false;
+        sfx.bounce();
+        world.spawnBurst(jp.x, jp.y + 0.3, jp.z, 0xfacc15, 12);
+      }
+    }
+  } else if (currentMode === 'bossfight') {
+    const buffMult = now < local.speedBoostUntil ? 1.35 : 1.0;
+    const spd = BOSS_TUNING.moveSpeed * (local.boosting ? BOSS_TUNING.boostMult : 1.0) * buffMult;
+    const prevY = local.y;
+    local.x += ix * spd * dt;
+    local.z += iz * spd * dt;
+    if (!isTouchDevice) {
+      raycaster.setFromCamera(mouseNDC, camera);
+      const hitPt = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(groundPlane, hitPt)) {
+        reticle.position.set(hitPt.x, 0.08, hitPt.z);
+        local.yaw = Math.atan2(hitPt.x - local.x, hitPt.z - local.z);
+      } else if (Math.hypot(ix, iz) > 0.1) {
+        local.yaw = Math.atan2(ix, iz);
+      }
+    } else if (bossState) {
+      local.yaw = Math.atan2(bossState.x - local.x, bossState.z - local.z);
+    } else if (Math.hypot(ix, iz) > 0.1) {
+      local.yaw = Math.atan2(ix, iz);
+    }
+    resolvePlayerCollisions(1.24);
+    let floorY = resolveBoxCollisions(BOSS_MAP.obstacles, prevY, 0.72);
+    const dist = Math.hypot(local.x, local.z);
+    const rLim = BOSS_MAP.radius - 1.1;
+    if (dist > rLim) {
+      local.x = (local.x / dist) * rLim;
+      local.z = (local.z / dist) * rLim;
+    }
+    local.vy -= BOSS_TUNING.gravity * gravMult * dt;
+    if (gravMult === 0) local.vy *= Math.pow(0.45, dt);
+    local.y = Math.min(20, local.y + local.vy * dt);
+    if (local.y <= floorY) {
+      local.y = floorY;
+      local.vy = 0;
+      local.grounded = true;
+      coyoteTimer = 0.1;
+    } else {
+      local.grounded = false;
+      coyoteTimer = Math.max(0, coyoteTimer - dt);
+    }
+    for (const pu of BOSS_MAP.powerups) {
+      const cdKey = `boss_pu_${pu.id}`;
+      if (now < (local.pickupCooldowns.get(cdKey) || 0)) continue;
+      if (Math.hypot(local.x - pu.x, local.z - pu.z) < 2.2) {
+        local.pickupCooldowns.set(cdKey, now + 9000);
+        sfx.coin();
+        world.spawnBurst(pu.x, 1.2, pu.z, pu.color, 14);
+        if (pu.type === 'triple') {
+          local.tripleShotUntil = now + 7000;
+          showBanner('🌟 TRIPLE-SHOT!', 900);
+        } else {
+          local.speedBoostUntil = now + 6000;
+          showBanner('⚡ HYPER-SPEED!', 900);
+        }
+      }
+    }
+    if (mouseDown) fireBlaster();
   }
 
   // Host Admin Continuous Chaos: Earthquake, Magnet & Floor is Lava!
@@ -2307,7 +2764,7 @@ function stepLocalPhysics(rawDt) {
       local.grounded = false;
     }
   }
-  if (admin.floorLava && local.y <= 0.12 && currentMode !== 'kart') {
+  if (admin.floorLava && local.y <= 0.12 && currentMode !== 'kart' && currentMode !== 'soccer') {
     local.vy = 16;
     local.grounded = false;
     sfx.bounce();
@@ -2344,14 +2801,21 @@ function updateCamera(dt, nowSec) {
     camera.lookAt(0, 3.2, 0);
     return;
   }
+  const camSmooth = 1 - Math.exp(-8 * dt);
   if (phase === 'lobby') {
-    camera.position.set(Math.cos(nowSec * 0.25) * 34, 18, Math.sin(nowSec * 0.25) * 34);
-    camera.lookAt(0, 2, 0);
+    if (lobbyPlaygroundMode) {
+      camDesired.set(local.x, local.y + 16, local.z + 16);
+      camTarget.set(local.x, local.y + 0.8, local.z);
+      camera.position.lerp(camDesired, camSmooth);
+      camera.lookAt(camTarget);
+    } else {
+      camera.position.set(Math.cos(nowSec * 0.25) * 34, 18, Math.sin(nowSec * 0.25) * 34);
+      camera.lookAt(0, 2, 0);
+    }
     return;
   }
 
-  const camSmooth = 1 - Math.exp(-8 * dt);
-  if (local.eliminated && (currentMode === 'hexfall' || currentMode === 'sumo' || currentMode === 'tag')) {
+  if (local.eliminated && (currentMode === 'hexfall' || currentMode === 'sumo' || currentMode === 'tag' || currentMode === 'redlight' || currentMode === 'lavatower')) {
     // Spectator Follow-Cam!
     let targetAv = spectateTargetId ? avatars.get(spectateTargetId) : null;
     if (!targetAv || !targetAv.root.visible) {
@@ -2368,10 +2832,11 @@ function updateCamera(dt, nowSec) {
       camera.position.set(Math.cos(nowSec * 0.3) * 26, 20, Math.sin(nowSec * 0.3) * 26);
       camera.lookAt(0, 6, 0);
     }
-  } else if (currentMode === 'kart') {
-    const backX = local.x - Math.sin(local.yaw) * 12.0;
-    const backZ = local.z - Math.cos(local.yaw) * 12.0;
-    camDesired.set(backX, local.y + 6.0, backZ);
+  } else if (currentMode === 'kart' || currentMode === 'soccer') {
+    const backDist = currentMode === 'soccer' ? 14.5 : 12.0;
+    const backX = local.x - Math.sin(local.yaw) * backDist;
+    const backZ = local.z - Math.cos(local.yaw) * backDist;
+    camDesired.set(backX, local.y + (currentMode === 'soccer' ? 7.2 : 6.0), backZ);
     camTarget.set(local.x + Math.sin(local.yaw) * 7, local.y + 1.5, local.z + Math.cos(local.yaw) * 7);
     camera.position.lerp(camDesired, camSmooth);
     camera.lookAt(camTarget);
@@ -2381,6 +2846,11 @@ function updateCamera(dt, nowSec) {
   } else if (currentMode === 'parkour' || currentMode === 'redlight') {
     camDesired.set(local.x * 0.65, local.y + 9.5, local.z + 14.5);
     camTarget.set(local.x, local.y + 1.5, local.z - 6);
+    camera.position.lerp(camDesired, camSmooth);
+    camera.lookAt(camTarget);
+  } else if (currentMode === 'lavatower') {
+    camDesired.set(local.x * 1.15, local.y + 12, local.z + 16);
+    camTarget.set(local.x * 0.5, local.y + 2.5, local.z * 0.5);
     camera.position.lerp(camDesired, camSmooth);
     camera.lookAt(camTarget);
   } else {
@@ -2404,6 +2874,7 @@ let fpsFrames = 0;
 let fpsLastMs = performance.now();
 let lowFpsStreak = 0;
 let trailEmitAccum = 0;
+let lastSpeedLines = false;
 const tmpTrailCol = new THREE.Color();
 
 function animate(nowMs) {
@@ -2437,13 +2908,20 @@ function animate(nowMs) {
     activeHill,
     sumoRadius,
     lightState,
-    sweeperSpeedMult: activeVariant?.sweeperSpeedMult || 1
+    sweeperSpeedMult: activeVariant?.sweeperSpeedMult || 1,
+    ctf: ctfState,
+    ball: ballState,
+    lavaY,
+    boss: bossState
   });
 
   // Boost Speed-Lines Juice!
   if (fxSpeedlines) {
     const showLines = phase === 'playing' && (local.boosting || nowMs < local.speedBoostUntil || nowMs < local.starUntil || local.driftTier >= 2);
-    fxSpeedlines.classList.toggle('active', showLines);
+    if (showLines !== lastSpeedLines) {
+      lastSpeedLines = showLines;
+      fxSpeedlines.classList.toggle('active', showLines);
+    }
   }
 
   // Disco Party Mode rainbow sky & lighting!
@@ -2474,7 +2952,7 @@ function animate(nowMs) {
       myAv.itRing.rotation.z = nowSec * 3;
       if (myAv.itOuterRing) myAv.itOuterRing.rotation.z = -nowSec * 2.2;
       if (myAv.updateVisual) {
-        const spd = currentMode === 'kart' ? Math.abs(local.speed) : Math.hypot(local.vx, local.vz);
+        const spd = (currentMode === 'kart' || currentMode === 'soccer') ? Math.abs(local.speed) : Math.hypot(local.vx, local.vz);
         myAv.updateVisual(dt, spd, local.grounded, local.driftTier);
       }
       if (myAv.setStatusFX) {
@@ -2483,13 +2961,13 @@ function animate(nowMs) {
           onHill: currentMode === 'koth' && local.onHill,
           boosted: local.boosting || nowMs < local.speedBoostUntil,
           superStar: nowMs < local.starUntil,
-          tripleShot: currentMode === 'dodgeball' && nowMs < local.tripleShotUntil,
+          tripleShot: (currentMode === 'dodgeball' || currentMode === 'bossfight') && nowMs < local.tripleShotUntil,
           redLightState: currentMode === 'redlight' ? lightState : null,
           nowSec
         });
       }
       // Emit stylized trail sparkles when moving!
-      if (myAv.trailType && myAv.trailType !== 'none' && phase === 'playing') {
+      if (myAv.trailType && myAv.trailType !== 'none' && (phase === 'playing' || lobbyPlaygroundMode)) {
         trailEmitAccum += dt;
         if (trailEmitAccum >= 0.065) {
           trailEmitAccum = 0;
@@ -2573,8 +3051,9 @@ function animate(nowMs) {
     tagDangerArrow.visible = false;
   }
 
-  // Send state to server at 60Hz (16ms)
-  if ((phase === 'playing' || phase === 'countdown') && ws && ws.readyState === 1 && nowMs - lastStateSend >= 16) {
+  // Send state to server at 60Hz (16ms) during gameplay, or 20Hz (50ms) in 3D Lobby Playground
+  const sendInterval = (phase === 'lobby' && lobbyPlaygroundMode) ? 50 : 16;
+  if ((phase === 'playing' || phase === 'countdown' || (phase === 'lobby' && lobbyPlaygroundMode)) && ws && ws.readyState === 1 && nowMs - lastStateSend >= sendInterval) {
     lastStateSend = nowMs;
     ws.send(JSON.stringify({
       type: 'state',

@@ -16,6 +16,10 @@ import { buildHexfallWorld, updateHexfallWorld } from './minigames/hexfall.js';
 import { buildKothWorld, updateKothWorld } from './minigames/koth.js';
 import { buildSumoWorld, updateSumoWorld, SUMO_MAP } from './minigames/sumo.js';
 import { buildRedlightWorld, updateRedlightWorld } from './minigames/redlight.js';
+import { buildCtfWorld, updateCtfWorld } from './minigames/ctf.js';
+import { buildSoccerWorld, updateSoccerWorld } from './minigames/soccer.js';
+import { buildLavaTowerWorld, updateLavaTowerWorld, LAVATOWER_TUNING } from './minigames/lavatower.js';
+import { buildBossWorld, updateBossWorld } from './minigames/bossfight.js';
 
 function disposeObjectTree(root) {
   const seenGeos = new Set();
@@ -88,6 +92,13 @@ export class WorldBuilder {
     this.robotHead = null;
     this.signalLightMesh = null;
     this.scannerBeam = null;
+    this.redFlagMesh = null;
+    this.blueFlagMesh = null;
+    this.soccerBallMesh = null;
+    this.lavaMesh = null;
+    this.bossGroup = null;
+    this.bossLaserBeam = null;
+    this.bossShockRing = null;
     this.skyDome = null;
     this.currentMode = null;
 
@@ -123,6 +134,13 @@ export class WorldBuilder {
     this.robotHead = null;
     this.signalLightMesh = null;
     this.scannerBeam = null;
+    this.redFlagMesh = null;
+    this.blueFlagMesh = null;
+    this.soccerBallMesh = null;
+    this.lavaMesh = null;
+    this.bossGroup = null;
+    this.bossLaserBeam = null;
+    this.bossShockRing = null;
     this.skyDome = null;
   }
 
@@ -140,6 +158,10 @@ export class WorldBuilder {
       koth: 0x1e1b4b,
       sumo: 0x1e1b4b,
       redlight: 0x38bdf8,
+      ctf: 0x38bdf8,
+      soccer: 0x38bdf8,
+      lavatower: 0x450a0a,
+      bossfight: 0x1e1b4b,
       podium: 0x1e1b4b
     };
     const skyHex = (variant && typeof variant.sky === 'number') ? variant.sky : (skyColors[mode] || 0x1e293b);
@@ -187,6 +209,28 @@ export class WorldBuilder {
       this.robotHead = res.robotHead || null;
       this.signalLightMesh = res.signalLightMesh || null;
       this.scannerBeam = res.scannerBeam || null;
+      this.animatedMeshes = res.animatedMeshes || [];
+    } else if (mode === 'ctf') {
+      const res = buildCtfWorld(THREE, this.group, variant);
+      this.redFlagMesh = res.redFlagMesh || null;
+      this.blueFlagMesh = res.blueFlagMesh || null;
+      this.jumpPadMeshes = res.jumpPadMeshes || [];
+      this.animatedMeshes = res.animatedMeshes || [];
+    } else if (mode === 'soccer') {
+      const res = buildSoccerWorld(THREE, this.group, variant);
+      this.soccerBallMesh = res.ballMesh || null;
+      this.boostPadMeshes = res.boostPadMeshes || [];
+      this.animatedMeshes = res.animatedMeshes || [];
+    } else if (mode === 'lavatower') {
+      const res = buildLavaTowerWorld(THREE, this.group, variant);
+      this.lavaMesh = res.lavaMesh || null;
+      this.jumpPadMeshes = res.jumpPadMeshes || [];
+      this.animatedMeshes = res.animatedMeshes || [];
+    } else if (mode === 'bossfight') {
+      const res = buildBossWorld(THREE, this.group, variant);
+      this.bossGroup = res.bossGroup || null;
+      this.bossLaserBeam = res.laserBeam || null;
+      this.bossShockRing = res.shockRing || null;
       this.animatedMeshes = res.animatedMeshes || [];
     } else if (mode === 'podium') {
       this._buildPodiumStage();
@@ -290,6 +334,14 @@ export class WorldBuilder {
       updateSumoWorld(this.sumoRingMesh, this.sumoDangerRingMesh, extra.sumoRadius ?? SUMO_MAP.baseRadius, this.animatedMeshes, dt, timeSec);
     } else if (this.currentMode === 'redlight') {
       updateRedlightWorld(this.robotHead, this.signalLightMesh, this.scannerBeam, extra.lightState || 'green', this.animatedMeshes, dt, timeSec);
+    } else if (this.currentMode === 'ctf') {
+      updateCtfWorld(this.redFlagMesh, this.blueFlagMesh, extra.ctfState, this.jumpPadMeshes, this.animatedMeshes, dt, timeSec);
+    } else if (this.currentMode === 'soccer') {
+      updateSoccerWorld(this.soccerBallMesh, extra.ballState, this.boostPadMeshes, this.animatedMeshes, dt, timeSec);
+    } else if (this.currentMode === 'lavatower') {
+      updateLavaTowerWorld(this.lavaMesh, extra.lavaY ?? LAVATOWER_TUNING.lavaStartY, this.jumpPadMeshes, this.animatedMeshes, dt, timeSec);
+    } else if (this.currentMode === 'bossfight') {
+      updateBossWorld(this.bossGroup, this.bossLaserBeam, this.bossShockRing, extra.bossState, this.animatedMeshes, dt, timeSec);
     } else if (this.currentMode === 'podium') {
       if (Math.random() < dt * 7) {
         const colors = [0xfacc15, 0x38bdf8, 0xf43f5e, 0x4ade80, 0xa855f7];
