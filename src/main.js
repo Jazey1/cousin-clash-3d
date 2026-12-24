@@ -329,15 +329,55 @@ kartItemSlot.addEventListener('touchstart', (e) => { e.preventDefault(); useKart
 // Input state
 const keys = {};
 const joy = { x: 0, y: 0, active: false };
+let joystickTouchId = null;
 let mouseNDC = new THREE.Vector2(0, 0);
 let mouseDown = false;
 const raycaster = new THREE.Raycaster();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-if (isTouchDevice) {
-  touchControls.classList.remove('hidden');
+let isTouchDevice = 'ontouchstart' in window
+  || navigator.maxTouchPoints > 0
+  || Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
+function resetTouchInputs() {
+  joystickTouchId = null;
+  joy.active = false;
+  joy.x = 0;
+  joy.y = 0;
+  if (joystickKnob) joystickKnob.style.transform = 'translate(0px, 0px)';
+  if (isTouchDevice) {
+    keys.KeyW = false;
+    keys.KeyA = false;
+    keys.KeyS = false;
+    keys.KeyD = false;
+    keys.Space = false;
+    keys.ShiftLeft = false;
+  }
 }
+
+function syncTouchControlsVisibility() {
+  if (!touchControls) return;
+  const inPlayableRound = phase === 'countdown' || phase === 'playing';
+  const inLobbyPlayground = phase === 'lobby' && lobbyPlaygroundMode;
+  const shouldShow = isTouchDevice && (inPlayableRound || inLobbyPlayground);
+  touchControls.classList.toggle('hidden', !shouldShow);
+  if (!shouldShow) {
+    resetTouchInputs();
+    return;
+  }
+  const useKartTouch = inPlayableRound && (currentMode === 'kart' || currentMode === 'soccer');
+  standardTouchControls?.classList.toggle('hidden', useKartTouch);
+  kartTouchControls?.classList.toggle('hidden', !useKartTouch);
+}
+
+window.addEventListener('touchstart', () => {
+  if (!isTouchDevice) {
+    isTouchDevice = true;
+    syncTouchControlsVisibility();
+  }
+}, { passive: true, once: true });
+
+syncTouchControlsVisibility();
 
 // --- THREE.JS SETUP (Stylized High-Polish Graphics + Silky 60Hz/120Hz Performance) ---
 const scene = new THREE.Scene();
@@ -703,8 +743,8 @@ function renderLobbyRoom(room) {
     if (!lobbyPlaygroundMode) {
       lobbyOverlay.classList.remove('hidden');
       btnShowLobbyMenu?.classList.add('hidden');
-      touchControls.classList.add('hidden');
     }
+    syncTouchControlsVisibility();
     hud.classList.add('hidden');
     podiumOverlay.classList.add('hidden');
     redlightBanner?.classList.add('hidden');
@@ -772,6 +812,8 @@ function connectAndSend(payload) {
     currentRoom = null;
     sfx.stopMusic();
     if (phase !== 'lobby' || wasInRoom) {
+      lobbyPlaygroundMode = false;
+      btnShowLobbyMenu?.classList.add('hidden');
       lobbyOverlay.classList.remove('hidden');
       setupPanel.classList.remove('hidden');
       lobbyCard?.classList.add('setup-mode');
@@ -779,6 +821,7 @@ function connectAndSend(payload) {
       hud.classList.add('hidden');
       podiumOverlay.classList.add('hidden');
       phase = 'lobby';
+      syncTouchControlsVisibility();
       showError('Disconnected from room — tap Create or Join to play.');
     }
   };
@@ -874,9 +917,7 @@ function handleServerMessage(msg) {
     boostLabel.textContent = mg.boostLabel;
     touchBtnAction.textContent = mg.actionLabel;
     touchBtnBoost.textContent = mg.boostLabel;
-    const useKartTouch = currentMode === 'kart' || currentMode === 'soccer';
-    standardTouchControls?.classList.toggle('hidden', useKartTouch);
-    kartTouchControls?.classList.toggle('hidden', !useKartTouch);
+    syncTouchControlsVisibility();
     reticle.visible = (currentMode === 'dodgeball' || currentMode === 'bossfight') && !isTouchDevice;
     clearTagDangerBadges();
     updateRedlightBanner('green');
@@ -1008,6 +1049,7 @@ function handleServerMessage(msg) {
 
   if (msg.type === 'phase' && msg.phase === 'playing') {
     phase = 'playing';
+    syncTouchControlsVisibility();
     showBanner('GO!!', 900);
     sfx.countdown(true);
     return;
@@ -1396,6 +1438,7 @@ function handleServerMessage(msg) {
 
   if (msg.type === 'round_end') {
     phase = msg.isFinal ? 'finished' : 'intermission';
+    syncTouchControlsVisibility();
     sfx.setMusicUrgent(false);
     sfx.victory();
     clearTagDangerBadges();
@@ -1852,13 +1895,9 @@ btnLobbyPlayground?.addEventListener('click', () => {
   lobbyPlaygroundMode = true;
   lobbyOverlay.classList.add('hidden');
   btnShowLobbyMenu?.classList.remove('hidden');
-  if (isTouchDevice) {
-    touchControls.classList.remove('hidden');
-    standardTouchControls?.classList.remove('hidden');
-    kartTouchControls?.classList.add('hidden');
-    touchBtnAction.textContent = 'JUMP';
-    touchBtnBoost.textContent = 'BOOST';
-  }
+  touchBtnAction.textContent = 'JUMP';
+  touchBtnBoost.textContent = 'BOOST';
+  syncTouchControlsVisibility();
   showBanner('🏃 3D LOBBY PLAYGROUND! RUN AROUND WHILE WAITING!', 1800);
 });
 
@@ -1867,8 +1906,8 @@ btnShowLobbyMenu?.addEventListener('click', () => {
   btnShowLobbyMenu?.classList.add('hidden');
   if (phase === 'lobby') {
     lobbyOverlay.classList.remove('hidden');
-    touchControls.classList.add('hidden');
   }
+  syncTouchControlsVisibility();
 });
 
 emoteBar?.querySelectorAll('.emote-btn').forEach((btn) => {
@@ -1931,8 +1970,6 @@ window.addEventListener('mousedown', (e) => {
 window.addEventListener('mouseup', () => { mouseDown = false; });
 
 // Multi-touch joystick & buttons (iPad / tablet / phone friendly)
-let joystickTouchId = null;
-
 joystickZone.addEventListener('touchstart', (e) => {
   e.preventDefault();
   if (joystickTouchId !== null) return;
