@@ -1,6 +1,5 @@
 import './style.css';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   MINIGAMES,
   COLORS,
@@ -273,34 +272,28 @@ if (isTouchDevice) {
   touchControls.classList.remove('hidden');
 }
 
-// --- THREE.JS SETUP (Stylized High-Polish Graphics + 120Hz Adaptive Performance) ---
+// --- THREE.JS SETUP (Stylized High-Polish Graphics + Silky 60Hz/120Hz Performance) ---
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 600);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-let currentPixelRatio = Math.min(window.devicePixelRatio, isTouchDevice ? 1.5 : 2);
+let currentPixelRatio = Math.min(window.devicePixelRatio, 1.5);
 renderer.setPixelRatio(currentPixelRatio);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.12;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 canvasContainer.appendChild(renderer.domElement);
 
-// Studio reflections (makes metallic crowns, glossy hexes, visors & hover-karts pop!)
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-pmrem.dispose();
-
-// 3-Point Stylized Lighting
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.92);
+// 3-Point Stylized Lighting (fast & vibrant on laptops + iPads!)
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 1.05);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.25);
+const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.3);
 dirLight.position.set(28, 48, 22);
 dirLight.castShadow = true;
-const shadowRes = isTouchDevice ? 1024 : 2048;
-dirLight.shadow.mapSize.set(shadowRes, shadowRes);
+dirLight.shadow.mapSize.set(1024, 1024);
 dirLight.shadow.bias = -0.0005;
 dirLight.shadow.camera.near = 5;
 dirLight.shadow.camera.far = 175;
@@ -311,7 +304,7 @@ dirLight.shadow.camera.top = d;
 dirLight.shadow.camera.bottom = -d;
 scene.add(dirLight);
 
-const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
+const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.6);
 rimLight.position.set(-28, 24, -30);
 scene.add(rimLight);
 
@@ -954,7 +947,9 @@ function handleServerMessage(msg) {
 
     swarmRenderer.update(swarmList, admin.sizeMult || 1, performance.now() / 1000);
 
-    if (minimap) {
+    const mmNow = performance.now();
+    if (minimap && mmNow - (minimap._lastDraw || 0) >= 65) {
+      minimap._lastDraw = mmNow;
       const metaMap = new Map((currentRoom?.players || []).map((rp) => [rp.id, rp]));
       const mmPlayers = decodedPlayers.map((p) => {
         const m = metaMap.get(p.id);

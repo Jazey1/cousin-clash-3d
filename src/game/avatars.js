@@ -697,32 +697,31 @@ export function createAvatar(player) {
   root.add(itOuterRing);
 
   const itBeacon = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.28, 0.75, 22, 12, 1, true),
+    new THREE.CylinderGeometry(0.1, 0.34, 4.2, 10, 1, true),
     new THREE.MeshBasicMaterial({
       color: 0xef4444,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.28,
       side: THREE.DoubleSide,
       depthWrite: false
     })
   );
-  itBeacon.position.y = 11.5;
+  itBeacon.position.y = 2.6;
   itBeacon.visible = false;
   root.add(itBeacon);
 
-  // Translucent glossy 3D Ice Block when frozen!
+  // Translucent glossy 3D Ice Block when frozen (fast MeshStandardMaterial — zero extra render pass!)
   const iceBlock = new THREE.Group();
   const iceCube = new THREE.Mesh(
     new THREE.BoxGeometry(1.75, 2.35, 1.75),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: 0x7dd3fc,
       emissive: 0x0284c7,
       emissiveIntensity: 0.35,
       roughness: 0.12,
-      metalness: 0.08,
+      metalness: 0.18,
       transparent: true,
-      opacity: 0.56,
-      transmission: 0.35
+      opacity: 0.52
     })
   );
   iceCube.position.y = 1.18;
