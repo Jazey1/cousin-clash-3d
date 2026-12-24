@@ -5,9 +5,9 @@ export const KOTH_TUNING = {
   boostMult: 1.45,
   jumpVelocity: 14.5,
   gravity: 34,
-  pulseRadius: 6.5,
-  pulseForce: 26,
-  pulseCooldownMs: 1400
+  pulseRadius: 5.0,
+  pulseForce: 15,
+  pulseCooldownMs: 2600
 };
 
 export const KOTH_MAP = {

@@ -205,10 +205,10 @@ function createBotEntity(room, idx) {
     finished: false,
     finishOrder: 0,
     botLane: ((idx % 5) - 2) * 1.9,
-    botSpeed: 22 + (idx % 6) * 2.1,
+    botSpeed: 17.5 + (idx % 6) * 1.5,
     botTargetIdx: 1,
-    botShootCd: 0.8 + Math.random() * 1.5,
-    botPulseCd: 1.5 + Math.random() * 1.5
+    botShootCd: 1.8 + Math.random() * 2.0,
+    botPulseCd: 3.5 + Math.random() * 3.0
   };
 }
 
@@ -460,6 +460,13 @@ function spawnProjectile(room, shooter, x, y, z, dx, dz, spreadAngle = 0) {
 }
 
 function triggerKothPulse(room, source) {
+  const now = Date.now();
+  const isSumo = room.currentMinigame === 'sumo';
+  const radius = isSumo ? SUMO_TUNING.pulseRadius : KOTH_TUNING.pulseRadius;
+  const baseForce = isSumo ? SUMO_TUNING.pulseForce : KOTH_TUNING.pulseForce;
+  const variantMult = room.variant?.pulseMult || 1;
+  const maxForce = isSumo ? 30 : 22;
+  const immuneMs = isSumo ? 900 : 1400;
   const list = Array.from(room.players.values());
   broadcast(room, {
     type: 'event',
@@ -470,24 +477,31 @@ function triggerKothPulse(room, source) {
     z: source.z
   });
   for (const other of list) {
-    if (other.id === source.id) continue;
+    if (other.id === source.id || other.eliminated) continue;
+    if (now < (other.knockbackImmuneUntil || 0)) continue;
     const dx = other.x - source.x;
     const dz = other.z - source.z;
     const dist = Math.hypot(dx, dz);
-    if (dist < KOTH_TUNING.pulseRadius && Math.abs(other.y - source.y) < 3.5) {
-      const force = KOTH_TUNING.pulseForce * (room.variant?.pulseMult || 1);
+    if (dist < radius && Math.abs(other.y - source.y) < 3.5) {
+      const falloff = 1 - (dist / radius) * 0.45;
+      const force = Math.min(maxForce, baseForce * variantMult * falloff);
+      const liftY = isSumo
+        ? Math.min(9, 6.8 * Math.min(1.3, variantMult) * (0.7 + 0.3 * falloff))
+        : Math.min(7.5, 5.5 * Math.min(1.25, variantMult) * (0.7 + 0.3 * falloff));
       const nx = dist > 0.01 ? dx / dist : 1;
       const nz = dist > 0.01 ? dz / dist : 0;
+      other.knockbackImmuneUntil = now + immuneMs;
       if (other.isBot) {
         other.vx = nx * force;
         other.vz = nz * force;
-        other.vy = 9;
+        other.vy = liftY;
+        other.botKnockStunUntil = now + 550;
       } else if (other.ws && other.ws.readyState === 1) {
         other.ws.send(JSON.stringify({
           type: 'event',
           event: 'knockback',
           vx: nx * force,
-          vy: 10 * (room.variant?.pulseMult ? Math.min(1.6, room.variant.pulseMult) : 1),
+          vy: liftY,
           vz: nz * force,
           fromName: source.name
         }));
@@ -518,7 +532,7 @@ function initBotPersonality(bot, idxBot) {
   bot.aiInit = true;
   const traits = ['aggressive', 'cautious', 'trickster', 'speedster', 'explorer'];
   bot.aiTrait = traits[(idxBot + Math.floor(Math.random() * traits.length)) % traits.length];
-  bot.aiSpeedVar = 0.88 + Math.random() * 0.24;
+  bot.aiSpeedVar = 0.74 + Math.random() * 0.16;
   bot.aiSteerX = 0;
   bot.aiSteerZ = 0;
   bot.aiWanderX = (Math.random() - 0.5) * 32;
@@ -597,8 +611,8 @@ function updateBots(room, dt, timeSec) {
           }
         }
         if (best) {
-          tx = (best.x + (best.vx || 0) * 0.35) - bot.x;
-          tz = (best.z + (best.vz || 0) * 0.35) - bot.z;
+          tx = best.x - bot.x + Math.cos(spreadA) * 1.4;
+          tz = best.z - bot.z + Math.sin(spreadA) * 1.4;
         }
       } else {
         // Find the NEAREST active tagger (supports Virus Tag multi-taggers!)
@@ -621,17 +635,17 @@ function updateBots(room, dt, timeSec) {
         if (rescueTarget) {
           tx = rescueTarget.x - bot.x;
           tz = rescueTarget.z - bot.z;
-        } else if (nearestIt && distToIt < 16) {
+        } else if (nearestIt && distToIt < 14) {
           const dx = bot.x - nearestIt.x;
           const dz = bot.z - nearestIt.z;
           const safeDist = Math.max(0.5, distToIt);
           // Personality-driven evasion: tricksters juke sideways, speedsters sprint to jump pads!
-          if (distToIt < 12 && bot.aiTrait === 'speedster') {
+          if (distToIt < 10 && bot.aiTrait === 'speedster') {
             let bestEsc = null;
             let bestEscD = Infinity;
             for (const jp of TAG_MAP.jumpPads) {
               const d = Math.hypot(jp.x - bot.x, jp.z - bot.z);
-              if (d < bestEscD && d < 12) { bestEscD = d; bestEsc = jp; }
+              if (d < bestEscD && d < 10) { bestEscD = d; bestEsc = jp; }
             }
             if (bestEsc) {
               tx = bestEsc.x - bot.x;
@@ -641,9 +655,9 @@ function updateBots(room, dt, timeSec) {
               tz = (dz / safeDist) * 14;
             }
           } else if (bot.aiTrait === 'trickster') {
-            const juke = Math.sin(timeSec * 2.4 + idxBot) >= 0 ? 1 : -1;
-            tx = (dx / safeDist) * 10 + (-dz / safeDist) * 8 * juke;
-            tz = (dz / safeDist) * 10 + (dx / safeDist) * 8 * juke;
+            const juke = Math.sin(timeSec * 2.0 + idxBot) >= 0 ? 1 : -1;
+            tx = (dx / safeDist) * 10 + (-dz / safeDist) * 6 * juke;
+            tz = (dz / safeDist) * 10 + (dx / safeDist) * 6 * juke;
           } else {
             tx = (dx / safeDist) * 14 + Math.cos(spreadA) * 4;
             tz = (dz / safeDist) * 14 + Math.sin(spreadA) * 4;
@@ -655,7 +669,7 @@ function updateBots(room, dt, timeSec) {
         }
       }
       const isJugg = room.variant?.subMode === 'juggernaut';
-      const spd = (bot.isIt ? (isJugg ? 14.8 : 13.4) : 11.8) * (bot.aiSpeedVar || 1);
+      const spd = (bot.isIt ? (isJugg ? 12.2 : 11.4) : 10.2) * (bot.aiSpeedVar || 0.82);
       const prevX = bot.x;
       const prevZ = bot.z;
 
@@ -669,7 +683,7 @@ function updateBots(room, dt, timeSec) {
       const len = Math.hypot(tx, tz) || 1;
       const dirX = tx / len;
       const dirZ = tz / len;
-      smoothMoveBot(bot, tx, tz, spd, dt, 7.5);
+      smoothMoveBot(bot, tx, tz, spd, dt, 6.2);
 
       // Vertical physics + jump pad launches for bots!
       bot.vy = (bot.vy || 0) - 32 * dt;
@@ -727,8 +741,8 @@ function updateBots(room, dt, timeSec) {
         bot.yaw += dt * 11.5;
         continue;
       }
-      // Dynamic apex racing line + occasional turbo surge
-      const boostWave = Math.sin(timeSec * 1.1 + idxBot * 1.7) > 0.75 ? 1.24 : 1.0;
+      // Dynamic apex racing line + mild occasional surge
+      const boostWave = Math.sin(timeSec * 1.1 + idxBot * 1.7) > 0.8 ? 1.1 : 1.0;
       const angularSpeed = ((bot.botSpeed * boostWave) / 102);
       bot.kartAngle += angularSpeed * dt;
       const pt = getKartTrackPoint(bot.kartAngle);
@@ -742,22 +756,22 @@ function updateBots(room, dt, timeSec) {
       bot.y = 0.35;
       bot.yaw = Math.atan2(tan.x, tan.z);
 
-      // Smart Kart bots occasionally use Mario Kart items (bananas/shells) if <= 16 hazards active
-      if (!manyBots || idxBot < 12) {
-        bot.botShootCd = (bot.botShootCd || 3) - dt;
-        if (bot.botShootCd <= 0 && room.kartHazards.length < 16) {
-          bot.botShootCd = 5.5 + Math.random() * 5;
-          const isShell = Math.random() < 0.45;
+      // Kart bots occasionally use Mario Kart items (bananas/shells) if <= 8 hazards active
+      if (!manyBots || idxBot < 8) {
+        bot.botShootCd = (bot.botShootCd || 6) - dt;
+        if (bot.botShootCd <= 0 && room.kartHazards.length < 8) {
+          bot.botShootCd = 9.0 + Math.random() * 7.0;
+          const isShell = Math.random() < 0.35;
           room.kartHazards.push({
             id: makeId(isShell ? 'sh' : 'bn'),
             type: isShell ? 'shell' : 'banana',
             ownerId: bot.id,
             x: bot.x + (isShell ? tan.x * 2.6 : -tan.x * 2.8),
             z: bot.z + (isShell ? tan.z * 2.6 : -tan.z * 2.8),
-            vx: isShell ? tan.x * 58 : 0,
-            vz: isShell ? tan.z * 58 : 0,
-            life: isShell ? 3.5 : 15,
-            maxLife: isShell ? 3.5 : 15
+            vx: isShell ? tan.x * 48 : 0,
+            vz: isShell ? tan.z * 48 : 0,
+            life: isShell ? 3.0 : 12,
+            maxLife: isShell ? 3.0 : 12
           });
         }
       }
@@ -770,9 +784,10 @@ function updateBots(room, dt, timeSec) {
       const dx = tp.x + ((idxBot % 5) - 2) * 0.55 - bot.x;
       const dz = tp.z - bot.z;
       const dist = Math.hypot(dx, dz);
-      // Wait briefly if moving platform is far off-center
-      const waiting = targetPlat.moveX && Math.abs(tp.x - bot.x) > 5.5 && dist < 11;
-      const spd = waiting ? 2.5 : (9.8 + (idxBot % 4) * 0.6);
+      // Pause briefly on moving platforms or occasionally hesitate before jumping
+      const waiting = (targetPlat.moveX && Math.abs(tp.x - bot.x) > 4.5 && dist < 11)
+        || (dist < 4.5 && Math.sin(timeSec * 1.4 + idxBot * 2.1) > 0.72);
+      const spd = waiting ? 1.8 : (6.8 + (idxBot % 4) * 0.45);
       if (dist < 1.8) {
         bot.botTargetIdx = Math.min(platforms.length - 1, idx + 1);
       } else {
@@ -781,33 +796,32 @@ function updateBots(room, dt, timeSec) {
         bot.yaw = Math.atan2(dx, dz);
       }
       // Crisp jump arc between platforms & over sweepers
-      const jumpArc = dist > 2.8 ? Math.abs(Math.sin(timeSec * 7 + idxBot)) * 2.2 : 0;
+      const jumpArc = dist > 2.8 ? Math.abs(Math.sin(timeSec * 6.5 + idxBot)) * 2.0 : 0;
       const targetY = tp.y + jumpArc;
-      bot.y += (targetY - bot.y) * Math.min(1, dt * 10);
+      bot.y += (targetY - bot.y) * Math.min(1, dt * 8);
     } else if (mode === 'dodgeball') {
-      // Smart Dodgeball AI: actively sidesteps incoming dodgeballs + strafes around cover!
+      // Casual Dodgeball AI: mild sidestepping + fair targeting across all rivals (not humans-only!)
       let dodgeX = 0;
       let dodgeZ = 0;
-      for (let pi = 0; pi < Math.min(room.projectiles.length, 20); pi++) {
+      for (let pi = 0; pi < Math.min(room.projectiles.length, 12); pi++) {
         const b = room.projectiles[pi];
         if (b.ownerId === bot.id) continue;
         const bx = bot.x - b.x;
         const bz = bot.z - b.z;
         const bd = Math.hypot(bx, bz);
-        if (bd < 9) {
-          // Sidestep perpendicular to projectile velocity
+        if (bd < 5.5) {
           const bLen = Math.hypot(b.vx, b.vz) || 1;
           const side = (idxBot % 2 === 0 ? 1 : -1);
-          dodgeX += (-b.vz / bLen) * 16 * side;
-          dodgeZ += (b.vx / bLen) * 16 * side;
+          dodgeX += (-b.vz / bLen) * 5.5 * side;
+          dodgeZ += (b.vx / bLen) * 5.5 * side;
         }
       }
-      const orbitA = timeSec * (0.85 + (idxBot % 4) * 0.12) + idxBot * 1.1;
+      const orbitA = timeSec * (0.65 + (idxBot % 4) * 0.08) + idxBot * 1.1;
       const orbitR = 12 + (idxBot % 3) * 4;
       const desiredX = Math.cos(orbitA) * orbitR;
       const desiredZ = Math.sin(orbitA) * orbitR;
-      bot.x += ((desiredX - bot.x) * 2.1 + dodgeX) * dt;
-      bot.z += ((desiredZ - bot.z) * 2.1 + dodgeZ) * dt;
+      bot.x += ((desiredX - bot.x) * 1.6 + dodgeX) * dt;
+      bot.z += ((desiredZ - bot.z) * 1.6 + dodgeZ) * dt;
       bot.y = 0;
       resolveServerObstacles(bot, DODGEBALL_MAP.obstacles, 0.78);
       const rDist = Math.hypot(bot.x, bot.z);
@@ -816,29 +830,32 @@ function updateBots(room, dt, timeSec) {
         bot.z = (bot.z / rDist) * (DODGEBALL_MAP.radius - 1.5);
       }
 
-      // Predictive aiming at nearest human (or sampled rival)
+      // Fair aiming at nearest rival (bots & humans equally) with human-like aim spread
       let target = null;
       let bestD = Infinity;
-      const pool = humans.length > 0 ? humans : list.slice(0, 12);
-      for (const other of pool) {
-        if (other.id === bot.id) continue;
+      const sampleCount = Math.min(list.length, 16);
+      for (let j = 0; j < sampleCount; j++) {
+        const other = list[(idxBot + j) % list.length];
+        if (!other || other.id === bot.id || other.eliminated) continue;
+        if (room.teamsEnabled && other.team && other.team === bot.team) continue;
         const d = Math.hypot(other.x - bot.x, other.z - bot.z);
         if (d < bestD) { bestD = d; target = other; }
       }
       if (target) {
-        const lead = Math.min(0.45, bestD / 36);
-        const dx = (target.x + (target.vx || 0) * lead) - bot.x;
-        const dz = (target.z + (target.vz || 0) * lead) - bot.z;
-        bot.yaw = Math.atan2(dx, dz);
-        bot.botShootCd = (bot.botShootCd || 1) - dt;
-        if (bot.botShootCd <= 0 && room.projectiles.length < 40) {
-          bot.botShootCd = (manyBots ? 2.6 : 1.1) + Math.random() * 1.0;
-          spawnProjectile(room, bot, bot.x, bot.y, bot.z, dx, dz);
+        const baseDx = target.x - bot.x;
+        const baseDz = target.z - bot.z;
+        bot.yaw = Math.atan2(baseDx, baseDz);
+        bot.botShootCd = (bot.botShootCd || 2.0) - dt;
+        if (bot.botShootCd <= 0 && room.projectiles.length < 30) {
+          bot.botShootCd = (manyBots ? 3.8 : 2.3) + Math.random() * 1.6;
+          const spread = (Math.random() - 0.5) * 0.55;
+          const aimA = Math.atan2(baseDx, baseDz) + spread;
+          spawnProjectile(room, bot, bot.x, bot.y, bot.z, Math.sin(aimA), Math.cos(aimA));
         }
       }
     } else if (mode === 'hexfall') {
       if (bot.eliminated) continue;
-      // Smart Hex-Fall AI: prefers intact tiles on same tier away from cracking tiles, jumps gaps!
+      // Casual Hex-Fall AI: prefers intact tiles, occasionally steps on cracking tiles like humans
       let bestTile = null;
       let bestScore = Infinity;
       for (let ti = 0; ti < HEX_TILES.length; ti++) {
@@ -847,9 +864,9 @@ function updateBots(room, dt, timeSec) {
         if (st && st.state === 'gone') continue;
         if (tile.y > bot.y + 1.2) continue;
         const dist = Math.hypot(tile.x - bot.x, tile.z - bot.z);
-        const tierPenalty = (bot.y - tile.y) * 4.5;
-        const warnPenalty = st ? 14 : 0;
-        const spreadBias = ((ti + idxBot) % 7) * 0.35;
+        const tierPenalty = (bot.y - tile.y) * 4.0;
+        const warnPenalty = st ? 3.5 : 0;
+        const spreadBias = ((ti + idxBot) % 7) * 0.55;
         const score = dist + tierPenalty + warnPenalty + spreadBias;
         if (score < bestScore) { bestScore = score; bestTile = tile; }
       }
@@ -857,15 +874,15 @@ function updateBots(room, dt, timeSec) {
         const dx = bestTile.x - bot.x;
         const dz = bestTile.z - bot.z;
         const dist = Math.hypot(dx, dz) || 1;
-        const spd = 10.2;
+        const spd = 7.8 * (bot.aiSpeedVar || 0.82);
         if (dist > 0.35) {
           bot.x += (dx / dist) * spd * dt;
           bot.z += (dz / dist) * spd * dt;
           bot.yaw = Math.atan2(dx, dz);
         }
-        // Jump across gaps if target tile is > 3.2u away and bot is grounded!
-        if (dist > 3.2 && bot.vy === 0 && Math.abs(bot.y - bestTile.y) < 0.8) {
-          bot.vy = 12.2;
+        // Jump across gaps if target tile is > 3.4u away and bot is grounded
+        if (dist > 3.4 && dist < 7.0 && bot.vy === 0 && Math.abs(bot.y - bestTile.y) < 0.8) {
+          bot.vy = 11.4;
         }
       }
       bot.vy = (bot.vy || 0) - 30 * dt;
@@ -882,22 +899,25 @@ function updateBots(room, dt, timeSec) {
       }
       if (bot.y < -7.5) bot.eliminated = true;
     } else if (mode === 'koth') {
+      const nowMs = Date.now();
       const hill = KOTH_MAP.hills[room.activeHill] || KOTH_MAP.hills[0];
       bot.x += bot.vx * dt;
       bot.z += bot.vz * dt;
-      bot.vx *= Math.pow(0.08, dt);
-      bot.vz *= Math.pow(0.08, dt);
+      bot.vx *= Math.pow(0.18, dt);
+      bot.vz *= Math.pow(0.18, dt);
 
-      const spreadA = idxBot * 2.39996 + timeSec * 0.6;
-      const spreadR = Math.min(hill.r - 0.8, 1.5 + (idxBot % 4) * 0.9);
-      const dx = hill.x + Math.cos(spreadA) * spreadR - bot.x;
-      const dz = hill.z + Math.sin(spreadA) * spreadR - bot.z;
-      const dist = Math.hypot(dx, dz) || 1;
-      const spd = 11.4;
-      if (dist > 0.9) {
-        bot.x += (dx / dist) * spd * dt;
-        bot.z += (dz / dist) * spd * dt;
-        bot.yaw = Math.atan2(dx, dz);
+      if (nowMs >= (bot.botKnockStunUntil || 0)) {
+        const spreadA = idxBot * 2.39996 + timeSec * 0.45;
+        const spreadR = Math.min(hill.r + 1.4, 2.2 + (idxBot % 5) * 1.1);
+        const dx = hill.x + Math.cos(spreadA) * spreadR - bot.x;
+        const dz = hill.z + Math.sin(spreadA) * spreadR - bot.z;
+        const dist = Math.hypot(dx, dz) || 1;
+        const spd = 8.8 * (bot.aiSpeedVar || 0.82);
+        if (dist > 1.0) {
+          bot.x += (dx / dist) * spd * dt;
+          bot.z += (dz / dist) * spd * dt;
+          bot.yaw = Math.atan2(dx, dz);
+        }
       }
       const lim = KOTH_MAP.halfSize - 1.0;
       bot.x = Math.max(-lim, Math.min(lim, bot.x));
@@ -909,23 +929,35 @@ function updateBots(room, dt, timeSec) {
           floorY = Math.max(floorY, pl.y + pl.h / 2);
         }
       }
-      bot.y += (floorY - bot.y) * Math.min(1, dt * 10);
+      bot.vy = (bot.vy || 0) - 30 * dt;
+      bot.y = (bot.y || 0) + bot.vy * dt;
+      if (bot.y <= floorY) {
+        bot.y = floorY;
+        bot.vy = 0;
+      }
 
-      // Timed Shockwave Pulse when a human is near on the hill!
-      bot.botPulseCd = (bot.botPulseCd || 2) - dt;
-      if (bot.botPulseCd <= 0 && (!manyBots || idxBot < 10)) {
-        const closeHuman = humans.find((h) => Math.hypot(h.x - bot.x, h.z - bot.z) < 5.2);
-        if (closeHuman) {
-          bot.botPulseCd = 2.4 + Math.random() * 1.2;
+      // Rare, room-throttled Shockwave Pulse (targets any nearby rival equally, never spams!)
+      bot.botPulseCd = (bot.botPulseCd || 4.0) - dt;
+      if (
+        bot.botPulseCd <= 0
+        && nowMs >= (bot.botKnockStunUntil || 0)
+        && nowMs - (room.lastBotPulseMs || 0) >= 2800
+        && (!manyBots || idxBot < 8)
+      ) {
+        const closeRival = list.find((o) => o.id !== bot.id && !o.eliminated && Math.hypot(o.x - bot.x, o.z - bot.z) < 4.2 && Math.abs((o.y || 0) - (bot.y || 0)) < 2.5);
+        if (closeRival) {
+          bot.botPulseCd = 5.5 + Math.random() * 3.5;
+          room.lastBotPulseMs = nowMs;
           triggerKothPulse(room, bot);
         }
       }
     } else if (mode === 'sumo') {
+      const nowMs = Date.now();
       const rNow = room.sumoRadius || SUMO_MAP.baseRadius;
       bot.x += bot.vx * dt;
       bot.z += bot.vz * dt;
-      bot.vx *= Math.pow(0.08, dt);
-      bot.vz *= Math.pow(0.08, dt);
+      bot.vx *= Math.pow(0.18, dt);
+      bot.vz *= Math.pow(0.18, dt);
 
       const distCenter = Math.hypot(bot.x, bot.z);
       let tx = 0;
@@ -948,18 +980,27 @@ function updateBots(room, dt, timeSec) {
         if (target) {
           tx = target.x - bot.x;
           tz = target.z - bot.z;
-          if (bestD < 4.5 && (bot.botPulseCd || 0) <= 0 && (!manyBots || idxBot < 10)) {
-            bot.botPulseCd = 2.6 + Math.random() * 1.4;
+          if (
+            bestD < 4.2
+            && (bot.botPulseCd || 0) <= 0
+            && nowMs >= (bot.botKnockStunUntil || 0)
+            && nowMs - (room.lastBotPulseMs || 0) >= 2400
+            && (!manyBots || idxBot < 8)
+          ) {
+            bot.botPulseCd = 5.2 + Math.random() * 3.0;
+            room.lastBotPulseMs = nowMs;
             triggerKothPulse(room, bot);
           }
         }
       }
-      bot.botPulseCd = (bot.botPulseCd || 1.5) - dt;
-      const len = Math.hypot(tx, tz) || 1;
-      const spd = 11.4;
-      bot.x += (tx / len) * spd * dt;
-      bot.z += (tz / len) * spd * dt;
-      bot.yaw = Math.atan2(tx, tz);
+      bot.botPulseCd = (bot.botPulseCd || 3.0) - dt;
+      if (nowMs >= (bot.botKnockStunUntil || 0)) {
+        const len = Math.hypot(tx, tz) || 1;
+        const spd = 8.6 * (bot.aiSpeedVar || 0.82);
+        bot.x += (tx / len) * spd * dt;
+        bot.z += (tz / len) * spd * dt;
+        bot.yaw = Math.atan2(tx, tz);
+      }
 
       if (Math.hypot(bot.x, bot.z) > rNow + 0.5) {
         bot.vy = (bot.vy || 0) - 32 * dt;
@@ -974,7 +1015,7 @@ function updateBots(room, dt, timeSec) {
       const shouldMoveGreen = room.lightState === 'green';
       const shouldMoveYellow = room.lightState === 'yellow' && bot.aiTrait !== 'cautious';
       // Bold/aggressive bots occasionally mistime Red Light by a split second and can get eliminated!
-      const greedyMistake = room.lightState === 'red' && bot.aiTrait === 'aggressive' && Math.random() < dt * 0.14;
+      const greedyMistake = room.lightState === 'red' && (bot.aiTrait === 'aggressive' || bot.aiTrait === 'speedster') && Math.random() < dt * 0.26;
       if (shouldMoveGreen || shouldMoveYellow || greedyMistake) {
         const laneX = Math.max(-REDLIGHT_MAP.width / 2 + 2, Math.min(REDLIGHT_MAP.width / 2 - 2, bot.aiLaneBias + Math.sin(timeSec * 0.7 + idxBot) * 1.4));
         let dx = laneX - bot.x;
@@ -985,9 +1026,9 @@ function updateBots(room, dt, timeSec) {
             dx += (bot.x >= ob.x ? 1 : -1) * 14;
           }
         }
-        const baseSpd = shouldMoveYellow ? (bot.aiTrait === 'aggressive' ? 7.5 : 3.2) : 11.2;
-        const spd = baseSpd * (bot.aiSpeedVar || 1);
-        smoothMoveBot(bot, dx, dz, spd, dt, 7.0);
+        const baseSpd = shouldMoveYellow ? (bot.aiTrait === 'aggressive' ? 6.2 : 2.8) : 9.0;
+        const spd = baseSpd * (bot.aiSpeedVar || 0.82);
+        smoothMoveBot(bot, dx, dz, spd, dt, 6.2);
         resolveServerObstacles(bot, REDLIGHT_MAP.obstacles, 0.74);
         bot.x = Math.max(-REDLIGHT_MAP.width / 2 + 1, Math.min(REDLIGHT_MAP.width / 2 - 1, bot.x));
         bot.y = 0;
@@ -1015,8 +1056,8 @@ function updateBots(room, dt, timeSec) {
       }
       const prevX = bot.x;
       const prevZ = bot.z;
-      const spd = (carrying ? 10.6 : 11.8) * (bot.aiSpeedVar || 1);
-      smoothMoveBot(bot, tx, tz, spd, dt, 7.0);
+      const spd = (carrying ? 8.4 : 9.6) * (bot.aiSpeedVar || 0.82);
+      smoothMoveBot(bot, tx, tz, spd, dt, 6.2);
       resolveServerObstacles(bot, CTF_MAP.obstacles, 0.78);
       bot.x = Math.max(-CTF_MAP.halfX + 1, Math.min(CTF_MAP.halfX - 1, bot.x));
       bot.z = Math.max(-CTF_MAP.halfZ + 1, Math.min(CTF_MAP.halfZ - 1, bot.z));
@@ -1032,15 +1073,14 @@ function updateBots(room, dt, timeSec) {
       const myTeam = bot.team || 'red';
       const goalX = myTeam === 'red' ? SOCCER_MAP.halfX : -SOCCER_MAP.halfX;
       // Aim slightly behind the ball to knock it toward enemy goal!
-      const bx = ball.x - Math.sign(goalX) * 2.2 + Math.cos(idxBot * 1.9 + timeSec) * 1.8;
-      const bz = ball.z + Math.sin(idxBot * 1.9 + timeSec) * 1.8;
+      const bx = ball.x - Math.sign(goalX) * 2.2 + Math.cos(idxBot * 1.9 + timeSec) * 2.6;
+      const bz = ball.z + Math.sin(idxBot * 1.9 + timeSec) * 2.6;
       const dx = bx - bot.x;
       const dz = bz - bot.z;
-      const len = Math.hypot(dx, dz) || 1;
-      const spd = 21.5;
-      bot.x = Math.max(-SOCCER_MAP.halfX + 1.5, Math.min(SOCCER_MAP.halfX - 1.5, bot.x + (dx / len) * spd * dt));
-      bot.z = Math.max(-SOCCER_MAP.halfZ + 1.5, Math.min(SOCCER_MAP.halfZ - 1.5, bot.z + (dz / len) * spd * dt));
-      bot.yaw = Math.atan2(dx, dz);
+      const spd = 15.5 * (bot.aiSpeedVar || 0.82);
+      smoothMoveBot(bot, dx, dz, spd, dt, 4.5);
+      bot.x = Math.max(-SOCCER_MAP.halfX + 1.5, Math.min(SOCCER_MAP.halfX - 1.5, bot.x));
+      bot.z = Math.max(-SOCCER_MAP.halfZ + 1.5, Math.min(SOCCER_MAP.halfZ - 1.5, bot.z));
       bot.y = 0.35;
     } else if (mode === 'lavatower') {
       if (bot.finished) continue;
@@ -1050,11 +1090,11 @@ function updateBots(room, dt, timeSec) {
       const dx = target.x - bot.x;
       const dz = target.z - bot.z;
       const dist = Math.hypot(dx, dz) || 1;
-      const spd = (8.4 + (idxBot % 4) * 0.45) * (bot.aiSpeedVar || 1);
-      smoothMoveBot(bot, dx, dz, spd, dt, 6.5);
-      const jumpArc = dist > 2.2 ? Math.abs(Math.sin(timeSec * 6.5 + idxBot)) * 1.9 : 0;
+      const spd = (6.4 + (idxBot % 4) * 0.35) * (bot.aiSpeedVar || 0.82);
+      smoothMoveBot(bot, dx, dz, spd, dt, 6.0);
+      const jumpArc = dist > 2.2 ? Math.abs(Math.sin(timeSec * 6.0 + idxBot)) * 1.8 : 0;
       const desiredY = target.y + jumpArc;
-      bot.y += (desiredY - bot.y) * Math.min(1, dt * 6.5);
+      bot.y += (desiredY - bot.y) * Math.min(1, dt * 6.0);
       if (dist < 1.8 && Math.abs(bot.y - target.y) < 1.6) {
         if (targetIdx < plats.length - 1) bot.botTargetIdx = targetIdx + 1;
       }
@@ -1064,7 +1104,7 @@ function updateBots(room, dt, timeSec) {
       const orbitR = 14 + (idxBot % 4) * 2.2;
       const desiredX = boss.x + Math.cos(orbitA) * orbitR;
       const desiredZ = boss.z + Math.sin(orbitA) * orbitR;
-      smoothMoveBot(bot, desiredX - bot.x, desiredZ - bot.z, 10.5 * (bot.aiSpeedVar || 1), dt, 6.5);
+      smoothMoveBot(bot, desiredX - bot.x, desiredZ - bot.z, 9.5 * (bot.aiSpeedVar || 0.82), dt, 6.0);
       resolveServerObstacles(bot, BOSS_MAP.obstacles, 0.78);
       const dC = Math.hypot(bot.x, bot.z);
       if (dC > BOSS_MAP.radius - 1.5) {
@@ -1081,9 +1121,9 @@ function updateBots(room, dt, timeSec) {
       bot.y = Math.max(0, (bot.y || 0) + bot.vy * dt);
       if (bot.y === 0) bot.vy = 0;
 
-      bot.botShootCd = (bot.botShootCd || 1.2) - dt;
+      bot.botShootCd = (bot.botShootCd || 1.6) - dt;
       if (bot.botShootCd <= 0 && (!manyBots || idxBot < 10)) {
-        bot.botShootCd = 1.1 + Math.random() * 0.9;
+        bot.botShootCd = 1.6 + Math.random() * 1.1;
         spawnProjectile(room, bot, bot.x, bot.y, bot.z, boss.x - bot.x, boss.z - bot.z, 0);
       }
     }

@@ -62,16 +62,16 @@ export const GAME_VARIANTS = {
     { id: 'hf_galaxy', name: 'Galaxy Finale', subMode: 'low_grav', subLabel: '🌌 Cosmic Float', theme: 'galaxy', sky: 0x1e1b4b, fallDelay: 0.55, gravityMult: 0.45 }
   ],
   koth: [
-    { id: 'koth_citadel', name: 'Sky Citadel', subMode: 'classic', subLabel: '👑 Classic Hill', theme: 'classic', sky: 0x1e1b4b, shiftMs: 12000, pulseMult: 1 },
-    { id: 'koth_volcano', name: 'Volcano Fortress', subMode: 'mega_knockback', subLabel: '💥 2x Mega Knockback!', theme: 'volcano', sky: 0x450a0a, shiftMs: 12000, pulseMult: 2.0 },
-    { id: 'koth_frost', name: 'Frost Peak', subMode: 'blitz', subLabel: '⚡ 6s Blitz Hills (2x Pts)!', theme: 'glacier', sky: 0x082f49, shiftMs: 6000, pulseMult: 1.2 },
-    { id: 'koth_lunar', name: 'Lunar Crater', subMode: 'low_grav', subLabel: '🪐 Low-G Citadel!', theme: 'moon', sky: 0x0f172a, shiftMs: 11000, pulseMult: 1.4, gravityMult: 0.42 },
-    { id: 'koth_cyber', name: 'Cyber Spire', subMode: 'giant_king', subLabel: '👑 Giant King (Grow on Hill!)', theme: 'cyber', sky: 0x312e81, shiftMs: 10000, pulseMult: 1.2 },
-    { id: 'koth_pyramid', name: 'Golden Pyramid', subMode: 'blitz', subLabel: '🏜️ Rapid Gold Blitz', theme: 'desert', sky: 0x78350f, shiftMs: 6500, pulseMult: 1.2 },
-    { id: 'koth_emerald', name: 'Emerald Sanctuary', subMode: 'mega_knockback', subLabel: '💥 Super Yeet Zone!', theme: 'jungle', sky: 0x064e3b, shiftMs: 12000, pulseMult: 2.2 },
-    { id: 'koth_sunset', name: 'Sunset Acropolis', subMode: 'giant_king', subLabel: '🏛️ Titan King (Grow on Hill!)', theme: 'sunset', sky: 0x7c2d12, shiftMs: 11000, pulseMult: 1.1 },
-    { id: 'koth_neon', name: 'Neon Overlook', subMode: 'blitz', subLabel: '⚡ Turbo Blitz', theme: 'neon', sky: 0x581c87, shiftMs: 6000, pulseMult: 1.3 },
-    { id: 'koth_cosmic', name: 'Cosmic Crown', subMode: 'mega_knockback', subLabel: '🌌 Cosmic Launch!', theme: 'cosmic', sky: 0x090d1f, shiftMs: 9000, pulseMult: 2.0, gravityMult: 0.6 }
+    { id: 'koth_citadel', name: 'Sky Citadel', subMode: 'classic', subLabel: '👑 Classic Hill', theme: 'classic', sky: 0x1e1b4b, shiftMs: 12000, pulseMult: 1.0 },
+    { id: 'koth_volcano', name: 'Volcano Fortress', subMode: 'mega_knockback', subLabel: '💥 Mega Knockback!', theme: 'volcano', sky: 0x450a0a, shiftMs: 12000, pulseMult: 1.45 },
+    { id: 'koth_frost', name: 'Frost Peak', subMode: 'blitz', subLabel: '⚡ 6s Blitz Hills (2x Pts)!', theme: 'glacier', sky: 0x082f49, shiftMs: 6000, pulseMult: 1.05 },
+    { id: 'koth_lunar', name: 'Lunar Crater', subMode: 'low_grav', subLabel: '🪐 Low-G Citadel!', theme: 'moon', sky: 0x0f172a, shiftMs: 11000, pulseMult: 1.15, gravityMult: 0.48 },
+    { id: 'koth_cyber', name: 'Cyber Spire', subMode: 'giant_king', subLabel: '👑 Giant King (Grow on Hill!)', theme: 'cyber', sky: 0x312e81, shiftMs: 10000, pulseMult: 1.05 },
+    { id: 'koth_pyramid', name: 'Golden Pyramid', subMode: 'blitz', subLabel: '🏜️ Rapid Gold Blitz', theme: 'desert', sky: 0x78350f, shiftMs: 6500, pulseMult: 1.05 },
+    { id: 'koth_emerald', name: 'Emerald Sanctuary', subMode: 'mega_knockback', subLabel: '💥 Super Yeet Zone!', theme: 'jungle', sky: 0x064e3b, shiftMs: 12000, pulseMult: 1.5 },
+    { id: 'koth_sunset', name: 'Sunset Acropolis', subMode: 'giant_king', subLabel: '🏛️ Titan King (Grow on Hill!)', theme: 'sunset', sky: 0x7c2d12, shiftMs: 11000, pulseMult: 1.05 },
+    { id: 'koth_neon', name: 'Neon Overlook', subMode: 'blitz', subLabel: '⚡ Turbo Blitz', theme: 'neon', sky: 0x581c87, shiftMs: 6000, pulseMult: 1.1 },
+    { id: 'koth_cosmic', name: 'Cosmic Crown', subMode: 'mega_knockback', subLabel: '🌌 Cosmic Launch!', theme: 'cosmic', sky: 0x090d1f, shiftMs: 9000, pulseMult: 1.4, gravityMult: 0.65 }
   ],
   sumo: [
     { id: 'sumo_dojo', name: 'Golden Dojo Ring', subMode: 'classic', subLabel: '🥋 Classic Sumo', theme: 'classic', sky: 0x1e1b4b, pulseMult: 1.0 },
