@@ -1362,3 +1362,114 @@ input[type="text"]:focus, select:focus {
   }
 }
 
+/* TOUCH DEVICES: hide keyboard-only hints */
+@media (pointer: coarse) {
+  .controls-hint {
+    display: none !important;
+  }
+}
+
+/* LANDSCAPE PHONES & SHORT SCREENS (fixes minimap/joystick & leaderboard/button overlaps!) */
+@media (max-height: 540px) {
+  .hud-top {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .hud-pill {
+    padding: 5px 10px;
+    border-radius: 12px;
+  }
+  .hud-title {
+    font-size: 13px;
+  }
+  .hud-sub {
+    font-size: 10px;
+  }
+  .timer-val {
+    font-size: 20px;
+  }
+  .room-pill {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .icon-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+  }
+  .minimap-wrap {
+    width: 72px;
+    height: 72px;
+    top: 50px;
+    left: 10px;
+  }
+  .hud-leaderboard {
+    top: 50px;
+    right: 10px;
+    gap: 3px;
+    min-width: 128px;
+  }
+  .lb-row {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+  .lb-row:nth-child(n+4) {
+    display: none;
+  }
+  .joystick-zone {
+    bottom: 8px;
+    left: 10px;
+    width: 106px;
+    height: 106px;
+  }
+  .joystick-base {
+    width: 94px;
+    height: 94px;
+  }
+  .joystick-knob {
+    width: 40px;
+    height: 40px;
+  }
+  .touch-actions {
+    bottom: 14px;
+    right: 12px;
+    gap: 8px;
+  }
+  .touch-btn {
+    width: 58px;
+    height: 58px;
+    font-size: 11px;
+  }
+  .emote-bar {
+    bottom: 54px;
+    gap: 3px;
+    padding: 3px 6px;
+  }
+  .emote-btn {
+    min-width: 28px;
+    height: 24px;
+    font-size: 11px;
+    padding: 0 5px;
+  }
+  .hud-bottom {
+    bottom: 6px;
+    gap: 4px;
+  }
+  .hud-status {
+    font-size: 11px;
+    padding: 3px 10px;
+  }
+  .boost-bar-wrap {
+    width: 150px;
+  }
+  .controls-hint {
+    display: none;
+  }
+  .redlight-banner {
+    top: 50px;
+    font-size: 13px;
+    padding: 4px 12px;
+  }
+}
+
+

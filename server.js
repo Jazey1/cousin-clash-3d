@@ -1513,10 +1513,19 @@ wss.on('connection', (ws) => {
       currentRoom = room;
       if (!room.hostId) room.hostId = playerId;
 
+      // Deduplicate identical player names cleanly (e.g. "Alex", "Alex #2")
+      let finalName = name;
+      const existingNames = new Set(Array.from(room.players.values()).map((p) => p.name.toLowerCase()));
+      if (existingNames.has(finalName.toLowerCase())) {
+        let suffix = 2;
+        while (existingNames.has(`${name.slice(0, 11)} #${suffix}`.toLowerCase())) suffix += 1;
+        finalName = `${name.slice(0, 11)} #${suffix}`;
+      }
+
       const sp = getSpawnPoint(room.currentMinigame || 'tag', room.players.size, Math.max(4, room.players.size + 1));
       room.players.set(playerId, {
         id: playerId,
-        name,
+        name: finalName,
         color,
         hat,
         visor,
