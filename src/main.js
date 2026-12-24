@@ -866,20 +866,27 @@ function handleServerMessage(msg) {
 
   if (msg.type === 'snapshot') {
     serverTime = msg.serverTime;
-    hudTimer.textContent = msg.timeLeft;
-    hudTimer.classList.toggle('urgent', msg.timeLeft <= 10);
-    sfx.setMusicUrgent(msg.timeLeft <= 10 && msg.timeLeft > 0);
+    if (msg.timeLeft !== handleServerMessage._lastTime) {
+      handleServerMessage._lastTime = msg.timeLeft;
+      hudTimer.textContent = msg.timeLeft;
+      hudTimer.classList.toggle('urgent', msg.timeLeft <= 10);
+      sfx.setMusicUrgent(msg.timeLeft <= 10 && msg.timeLeft > 0);
+    }
     if (typeof msg.potatoTimer === 'number') potatoTimer = msg.potatoTimer;
     if (typeof msg.sumoRadius === 'number') sumoRadius = msg.sumoRadius;
-    if (msg.lightState) {
+    if (msg.lightState && msg.lightState !== lightState) {
       lightState = msg.lightState;
       updateRedlightBanner(lightState);
     }
     if (msg.hexBroken) hexBroken = msg.hexBroken;
     if (typeof msg.activeHill === 'number') activeHill = msg.activeHill;
     if (msg.admin) {
-      admin = msg.admin;
-      syncAdminUI();
+      const admKey = JSON.stringify(msg.admin);
+      if (admKey !== handleServerMessage._lastAdmKey) {
+        handleServerMessage._lastAdmKey = admKey;
+        admin = msg.admin;
+        syncAdminUI();
+      }
     }
 
     // Decode compact array snapshot [id, x, y, z, yaw, score, roundScore, flags, lap, checkpoint, teamIdx]
@@ -905,11 +912,12 @@ function handleServerMessage(msg) {
 
     lastSnapshotPlayers = decodedPlayers;
     const swarmList = [];
+    const tagSub = activeVariant?.subMode || 'classic';
 
     for (const p of decodedPlayers) {
       const av = avatars.get(p.id);
       if (av) {
-        av.setIt(Boolean(p.isIt));
+        av.setIt(Boolean(p.isIt), tagSub);
         if (av.setFrozen) av.setFrozen(Boolean(p.frozen) || (p.id === myId && local.stunTimer > 0));
         if (av.setTeam && p.team !== av.team) av.setTeam(p.team);
         const hideHost = Boolean(admin.hostInvisible && currentRoom && p.id === currentRoom.hostId && myId !== currentRoom.hostId);
@@ -924,7 +932,7 @@ function handleServerMessage(msg) {
           color: sm.color,
           isIt: p.isIt,
           eliminated: p.eliminated,
-          scale: (currentMode === 'tag' && activeVariant?.subMode === 'juggernaut') ? (p.isIt ? 2.15 : 0.68) : (currentMode === 'koth' && activeVariant?.subMode === 'giant_king' && p.onHill ? 2.0 : 1)
+          scale: (currentMode === 'tag' && tagSub === 'juggernaut') ? (p.isIt ? 2.15 : 0.68) : (currentMode === 'koth' && tagSub === 'giant_king' && p.onHill ? 2.0 : 1)
         });
       }
 
@@ -948,7 +956,7 @@ function handleServerMessage(msg) {
     swarmRenderer.update(swarmList, admin.sizeMult || 1, performance.now() / 1000);
 
     const mmNow = performance.now();
-    if (minimap && mmNow - (minimap._lastDraw || 0) >= 65) {
+    if (minimap && mmNow - (minimap._lastDraw || 0) >= 85) {
       minimap._lastDraw = mmNow;
       const metaMap = new Map((currentRoom?.players || []).map((rp) => [rp.id, rp]));
       const mmPlayers = decodedPlayers.map((p) => {
@@ -1036,7 +1044,10 @@ function handleServerMessage(msg) {
       }
     }
 
-    renderLeaderboard(decodedPlayers);
+    if (mmNow - (handleServerMessage._lastLb || 0) >= 240) {
+      handleServerMessage._lastLb = mmNow;
+      renderLeaderboard(decodedPlayers);
+    }
     updateHudStatus();
     return;
   }
@@ -1136,31 +1147,40 @@ function handleServerMessage(msg) {
   }
 }
 
+let lastHudStatusText = '';
 function updateHudStatus() {
   const now = performance.now();
+  let txt = '';
   if (currentMode === 'tag') {
     const buff = now < local.speedBoostUntil ? ' ⚡TURBO!' : '';
     const sub = activeVariant?.subMode;
-    if (local.frozen) hudStatus.textContent = '🧊 YOU ARE FROZEN! WAIT FOR A TEAMMATE!';
-    else if (sub === 'hotpotato' && potatoTimer !== null) hudStatus.textContent = (local.isIt ? `💣 PASS THE BOMB! (${potatoTimer}s)` : `💣 BOMB TIMER: ${potatoTimer}s`) + buff;
-    else hudStatus.textContent = (local.isIt ? '🔥 YOU ARE IT! TAG SOMEONE!' : '🏃 FOLLOW RED ARROW AWAY FROM IT!') + buff;
+    if (local.frozen) txt = '🧊 YOU ARE FROZEN! WAIT FOR A TEAMMATE!';
+    else if (sub === 'virus') txt = (local.isIt ? '🦠 INFECT SURVIVORS!' : '🏃 DODGE THE GREEN INFECTED HORDE!') + buff;
+    else if (sub === 'freeze') txt = (local.isIt ? '❄️ FREEZE EVERYONE!' : '🏃 DODGE THE FREEZER · TOUCH ICE BLOCKS TO RESCUE!') + buff;
+    else if (sub === 'vampire') txt = (local.isIt ? '🧛 STEAL 50 PTS ON TAG!' : '🏃 WATCH OUT FOR THE VAMPIRE!') + buff;
+    else if (sub === 'hotpotato' && potatoTimer !== null) txt = (local.isIt ? `💣 PASS THE BOMB! (${potatoTimer}s)` : `💣 BOMB TIMER: ${potatoTimer}s`) + buff;
+    else txt = (local.isIt ? '🔥 YOU ARE IT! TAG SOMEONE!' : '🏃 FOLLOW ARROW AWAY FROM IT!') + buff;
   } else if (currentMode === 'kart') {
     const driftTxt = local.driftTier > 0 ? [' ', ' · 💙 DRIFT!', ' · 🧡 SUPER DRIFT!', ' · 💜 ULTRA DRIFT!'][local.driftTier] : '';
-    hudStatus.textContent = local.finished ? '🏆 FINISHED!' : `🏁 LAP ${local.lap} / ${MINIGAMES.kart.laps}${driftTxt}`;
+    txt = local.finished ? '🏆 FINISHED!' : `🏁 LAP ${local.lap} / ${MINIGAMES.kart.laps}${driftTxt}`;
   } else if (currentMode === 'parkour') {
-    hudStatus.textContent = local.finished ? '👑 REACHED THE CROWN!' : `🚩 CHECKPOINT ${local.checkpoint} / 3`;
+    txt = local.finished ? '👑 REACHED THE CROWN!' : `🚩 CHECKPOINT ${local.checkpoint} / 3`;
   } else if (currentMode === 'dodgeball') {
     const buff = now < local.tripleShotUntil ? ' 🌟 TRIPLE-SHOT ACTIVE!' : (now < local.speedBoostUntil ? ' ⚡ HYPER-SPEED!' : '');
-    hudStatus.textContent = '💥 BLAST COUSINS!' + buff;
+    txt = '💥 BLAST COUSINS!' + buff;
   } else if (currentMode === 'hexfall') {
-    hudStatus.textContent = local.eliminated ? '💀 ELIMINATED — SPECTATING' : '⬡ KEEP MOVING — TILES DROP BEHIND YOU!';
+    txt = local.eliminated ? '💀 ELIMINATED — SPECTATING' : '⬡ KEEP MOVING — TILES DROP BEHIND YOU!';
   } else if (currentMode === 'koth') {
     const hill = KOTH_MAP.hills[activeHill] || KOTH_MAP.hills[0];
-    hudStatus.textContent = `👑 HOLD ${hill.name.toUpperCase()}! (E / CLICK TO PULSE)`;
+    txt = `👑 HOLD ${hill.name.toUpperCase()}! (E / CLICK TO PULSE)`;
   } else if (currentMode === 'sumo') {
-    hudStatus.textContent = local.eliminated ? '💀 KNOCKED OUT — SPECTATING' : `🥋 RING: ${Math.round(sumoRadius)}m · E / CLICK SUMO SLAM!`;
+    txt = local.eliminated ? '💀 KNOCKED OUT — SPECTATING' : `🥋 RING: ${Math.round(sumoRadius)}m · E / CLICK SUMO SLAM!`;
   } else if (currentMode === 'redlight') {
-    hudStatus.textContent = local.finished ? '🏆 CROSSED THE FINISH LINE!' : `🚦 CHECKPOINT ${local.checkpoint} / 3 · FREEZE ON RED!`;
+    txt = local.finished ? '🏆 CROSSED THE FINISH LINE!' : `🚦 CHECKPOINT ${local.checkpoint} / 3 · FREEZE ON RED!`;
+  }
+  if (txt !== lastHudStatusText) {
+    lastHudStatusText = txt;
+    hudStatus.textContent = txt;
   }
 }
 
@@ -2392,6 +2412,7 @@ function animate(nowMs) {
           boosted: local.boosting || nowMs < local.speedBoostUntil,
           superStar: nowMs < local.starUntil,
           tripleShot: currentMode === 'dodgeball' && nowMs < local.tripleShotUntil,
+          redLightState: currentMode === 'redlight' ? lightState : null,
           nowSec
         });
       }
@@ -2432,6 +2453,7 @@ function animate(nowMs) {
         av.setStatusFX({
           hotPotato: currentMode === 'tag' && activeVariant?.subMode === 'hotpotato' && target.isIt,
           onHill: currentMode === 'koth' && target.onHill,
+          redLightState: currentMode === 'redlight' ? lightState : null,
           nowSec
         });
       }
@@ -2446,7 +2468,7 @@ function animate(nowMs) {
     }
   }
 
-  // 3D Tag Danger Arrow orbiting player pointing straight at the nearest IT tagger!
+  // Sub-mode-aware 3D Tag Danger Arrow pointing at the nearest IT / Infected / Freezer / Bomb / Vampire!
   if (phase === 'playing' && currentMode === 'tag' && !local.isIt && !local.eliminated) {
     let nearestIt = null;
     let bestD = Infinity;
@@ -2462,7 +2484,16 @@ function animate(nowMs) {
       const urgent = bestD < 11;
       const pulse = 1 + Math.sin(nowSec * (urgent ? 14 : 6)) * (urgent ? 0.28 : 0.12);
       tagDangerArrow.scale.setScalar(pulse);
-      arrowMat.color.setHex(urgent ? 0xff2222 : 0xf97316);
+      const sub = activeVariant?.subMode || 'classic';
+      const arrowColors = {
+        virus: urgent ? 0x4ade80 : 0x22c55e,
+        freeze: urgent ? 0x7dd3fc : 0x38bdf8,
+        hotpotato: urgent ? 0xfacc15 : 0xf97316,
+        vampire: urgent ? 0xc084fc : 0xa855f7,
+        juggernaut: urgent ? 0xfacc15 : 0xdc2626,
+        classic: urgent ? 0xff2222 : 0xf97316
+      };
+      arrowMat.color.setHex(arrowColors[sub] || arrowColors.classic);
     } else {
       tagDangerArrow.visible = false;
     }

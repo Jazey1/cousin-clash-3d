@@ -677,35 +677,29 @@ export function createAvatar(player) {
   sumoBeltGroup.add(sumoStrap, sumoKnot);
   charGroup.add(sumoBeltGroup);
 
-  // "IT" Fire Aura Ring + Tall Sky Beacon (super obvious from anywhere in the arena!)
-  const itRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.95, 1.55, 28),
-    new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
-  );
+  // "IT" Sub-Mode-Aware Aura Ring + Compact Spotlight Beacon
+  const itRingMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
+  const itRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.5, 24), itRingMat);
   itRing.rotation.x = -Math.PI / 2;
   itRing.position.y = 0.12;
   itRing.visible = false;
   root.add(itRing);
 
-  const itOuterRing = new THREE.Mesh(
-    new THREE.RingGeometry(1.65, 2.05, 28),
-    new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
-  );
+  const itOuterRingMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.72 });
+  const itOuterRing = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 24), itOuterRingMat);
   itOuterRing.rotation.x = -Math.PI / 2;
   itOuterRing.position.y = 0.1;
   itOuterRing.visible = false;
   root.add(itOuterRing);
 
-  const itBeacon = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.1, 0.34, 4.2, 10, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: 0xef4444,
-      transparent: true,
-      opacity: 0.28,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    })
-  );
+  const itBeaconMat = new THREE.MeshBasicMaterial({
+    color: 0xef4444,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const itBeacon = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.34, 4.2, 10, 1, true), itBeaconMat);
   itBeacon.position.y = 2.6;
   itBeacon.visible = false;
   root.add(itBeacon);
@@ -765,7 +759,7 @@ export function createAvatar(player) {
   hillCrownAura.visible = false;
   root.add(hillCrownAura);
 
-  // Cyan/Gold Energy Ring (Turbo Boost / Triple-Shot / Super Star!)
+  // Cyan/Gold/Light Energy Ring (Turbo Boost / Triple-Shot / Super Star / Red Light!)
   const boostAuraMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.78 });
   const boostAura = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.15, 24), boostAuraMat);
   boostAura.rotation.x = -Math.PI / 2;
@@ -773,9 +767,19 @@ export function createAvatar(player) {
   boostAura.visible = false;
   root.add(boostAura);
 
+  const IT_STYLES = {
+    classic: { inner: 0xef4444, outer: 0xfacc15, beacon: 0xef4444, emissive: 0xef4444, showBeacon: true, prefix: '🔥 ' },
+    virus: { inner: 0x22c55e, outer: 0xa3e635, beacon: 0x22c55e, emissive: 0x16a34a, showBeacon: true, prefix: '🦠 ' },
+    freeze: { inner: 0x38bdf8, outer: 0xe0f2fe, beacon: 0x38bdf8, emissive: 0x0284c7, showBeacon: true, prefix: '❄️ ' },
+    hotpotato: { inner: 0xf97316, outer: 0xfacc15, beacon: 0xf97316, emissive: 0xea580c, showBeacon: false, prefix: '💣 ' },
+    vampire: { inner: 0xa855f7, outer: 0xdc2626, beacon: 0x9333ea, emissive: 0x7e22ce, showBeacon: true, prefix: '🧛 ' },
+    juggernaut: { inner: 0xdc2626, outer: 0xfacc15, beacon: 0xfacc15, emissive: 0xb91c1c, showBeacon: true, prefix: '👹 ' }
+  };
+
   // Floating Nameplate & Emote Bubble
   let currentTeam = player.team || null;
   let currentMode = 'default';
+  let currentItSubMode = 'classic';
   let animTime = Math.random() * 10;
   const tmpTrailColor = new THREE.Color();
 
@@ -802,7 +806,9 @@ export function createAvatar(player) {
   applyTeamVisuals(currentTeam);
 
   function rebuildNameSprite(avatarObj) {
-    const next = makeNameSprite(avatarObj.name, avatarObj.isItState, currentTeam);
+    const st = IT_STYLES[currentItSubMode] || IT_STYLES.classic;
+    const displayName = avatarObj.isItState ? `${st.prefix}${avatarObj.name}` : avatarObj.name;
+    const next = makeNameSprite(displayName, avatarObj.isItState, currentTeam);
     root.remove(avatarObj.label.sprite);
     avatarObj.label.tex.dispose();
     avatarObj.label.mat.dispose();
@@ -848,14 +854,20 @@ export function createAvatar(player) {
       charGroup.position.y = currentMode === 'kart' ? 0.35 : 0;
     },
 
-    setIt(isIt) {
+    setIt(isIt, subMode = 'classic') {
       const nextIt = Boolean(isIt);
-      if (this.isItState === nextIt) return;
+      const nextSub = IT_STYLES[subMode] ? subMode : 'classic';
+      if (this.isItState === nextIt && currentItSubMode === nextSub) return;
       this.isItState = nextIt;
+      currentItSubMode = nextSub;
+      const st = IT_STYLES[nextSub];
+      itRingMat.color.setHex(st.inner);
+      itOuterRingMat.color.setHex(st.outer);
+      itBeaconMat.color.setHex(st.beacon);
       itRing.visible = nextIt;
       itOuterRing.visible = nextIt;
-      itBeacon.visible = nextIt;
-      bodyMat.emissive.setHex(nextIt ? 0xef4444 : 0x000000);
+      itBeacon.visible = nextIt && st.showBeacon;
+      bodyMat.emissive.setHex(nextIt ? st.emissive : 0x000000);
       bodyMat.emissiveIntensity = nextIt ? 0.55 : 0;
       rebuildNameSprite(this);
     },
@@ -867,7 +879,7 @@ export function createAvatar(player) {
       iceBlock.visible = nextF;
     },
 
-    setStatusFX({ hotPotato = false, onHill = false, boosted = false, superStar = false, tripleShot = false, nowSec = 0 } = {}) {
+    setStatusFX({ hotPotato = false, onHill = false, boosted = false, superStar = false, tripleShot = false, redLightState = null, nowSec = 0 } = {}) {
       bombGroup.visible = hotPotato;
       if (hotPotato) {
         const pulse = 1 + Math.sin(nowSec * 14) * 0.16;
@@ -879,7 +891,7 @@ export function createAvatar(player) {
         hillCrownAura.rotation.z = nowSec * 3.5;
         hillCrownAura.position.y = 2.35 + Math.sin(nowSec * 5) * 0.15;
       }
-      const showBoost = boosted || superStar || tripleShot;
+      const showBoost = boosted || superStar || tripleShot || Boolean(redLightState);
       boostAura.visible = showBoost;
       if (superStar) {
         bodyMat.emissive.setHSL((nowSec * 1.4) % 1, 0.9, 0.5);
@@ -889,6 +901,8 @@ export function createAvatar(player) {
         boostAuraMat.color.setHex(0xfacc15);
       } else if (boosted) {
         boostAuraMat.color.setHex(0x38bdf8);
+      } else if (redLightState) {
+        boostAuraMat.color.setHex(redLightState === 'red' ? 0xef4444 : (redLightState === 'yellow' ? 0xfacc15 : 0x22c55e));
       } else if (!this.isItState) {
         bodyMat.emissive.setHex(0x000000);
         bodyMat.emissiveIntensity = 0;
